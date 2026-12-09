@@ -76,3 +76,13 @@ body {
   .mt-stagger > *, .mt-pop, .mt-pulse, .mt-ring, .mt-shine, .hero-card, .hero-chip { animation: none; }
   .mt-tick { animation: none; stroke-dashoffset: 0; }
 }
+
+/* Printing a QR card or sticker: only the chosen item is printed, at its real size, with its colours. */
+@media print {
+  @page { margin: 12mm; }
+  body { background: #fff; }
+  body * { visibility: hidden; }
+  [data-print-target="true"], [data-print-target="true"] * { visibility: visible; }
+  [data-print-target="true"] { position: absolute; left: 0; top: 0; }
+  [data-print-target="true"], [data-print-target="true"] * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

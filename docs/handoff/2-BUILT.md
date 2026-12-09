@@ -58,6 +58,7 @@ PLAN.md, SETUP.md (free-tier account setup), README.md
 - **/e/[tagId]:** reads Firestore live (`await connection()`), and shows revoked, unknown or unavailable states with a Call 108 button.
 - **/login:** phone OTP with invisible reCAPTCHA. On first login it creates `users/{uid}` with role citizen. **Tested live by the user ✓.**
 - **/citizen dashboard:** profile strength ring, live tag list with **Revoke**, recent notifications.
+- **QR codes** (branch `feature/qr-codes`, spec in `docs/features/qr-codes.md`): **Create QR code** on the dashboard (max 1 QR-only code, separate from the 3 NFC tags), a **QR** button on every NFC tag, and `/citizen/tags/[tagId]/print` with a wallet card, car sticker (both in mm, browser print) and a lock-screen wallpaper PNG. The QR holds only `<PUBLIC_BASE_URL>/e/<tagId>?via=qr`; scans are logged `via: "qr"`. QR codes never give doctors access (no chip UID).
 - **/citizen/profile editor:**
   - every field, each with an **On tag / Cloud only** switch
   - a live bystander preview and an 888-byte meter that matches the server exactly (pinned by a test)
@@ -68,7 +69,8 @@ PLAN.md, SETUP.md (free-tier account setup), README.md
 
 | Route | Purpose |
 |---|---|
-| `POST /api/tags {label}` | Prepare a new tag: signed payload + password (max 3 active) |
+| `POST /api/tags {label}` | Prepare a new NFC tag: signed payload + password (max 3 active NFC) |
+| `POST /api/tags/qr {label?}` | Create a QR-only code, active at once (max 1 active) → `{tagId, url}` |
 | `POST /api/tags/:id/confirm {nfcUid}` | Mark the tag active after the app read it back |
 | `POST /api/tags/:id/rewrite` | Re-sign the profile and return the tag's password (active or pending tags) |
 | `POST /api/tags/:id/revoke` | Deactivate the tag |
@@ -114,7 +116,7 @@ PLAN.md, SETUP.md (free-tier account setup), README.md
 ## How to run and check
 
 ```bash
-cd web && npm test && npm run typecheck && npm run lint && npm run build   # 33 tests
+cd web && npm test && npm run typecheck && npm run lint && npm run build   # 40 tests
 cd web && npm run dev                                                       # http://localhost:3000
 cd app && flutter test && flutter analyze                                   # 20 tests
 cd app && flutter build apk --debug --dart-define-from-file=dart_defines.json

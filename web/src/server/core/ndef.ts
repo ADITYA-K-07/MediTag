@@ -51,3 +51,11 @@ export function fitsOnNtag216(layout: MessageLayout): boolean {
 export function emergencyUri(baseUrl: string, tagId: string): string {
   return `${baseUrl.replace(/\/$/, '')}/e/${tagId}`;
 }
+
+/** Where a visit to /e/<tagId> came from: "web" = an NFC tag's link opened in a browser, "qr" = a printed QR code. */
+export type ScanSource = 'web' | 'qr';
+
+/** The link inside a MediTag QR code: the tag's own page, marked so the scan is logged "via QR". */
+export function qrLink(baseUrl: string, tagId: string): string {
+  return `${emergencyUri(baseUrl, tagId)}?via=qr`;
+}

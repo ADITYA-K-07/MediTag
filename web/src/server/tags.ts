@@ -1,8 +1,9 @@
 import "server-only";
 import { FieldValue } from "firebase-admin/firestore";
 import { audit } from "./activity";
-import { MAX_ACTIVE_TAGS, TagStatus } from "./core/access";
+import { TagKind, tagKind, tagLimitProblem, TagStatus } from "./core/access";
 import { newTagId, newTagPassword } from "./core/ids";
+import { qrLink, ScanSource } from "./core/ndef";
 import { buildPayload, EmergencyProfile, TagPayload } from "./core/payload";
 import { openSecret, sealSecret } from "./core/secrets";
 import { planTagWrite, TagWriteError, TagWritePlan } from "./core/tagWrite";
@@ -14,6 +15,8 @@ export interface TagDoc {
   ownerUid: string;
   label: string;
   status: TagStatus;
+  /** Missing on tags made before QR codes existed: those are NFC. */
+  kind?: TagKind;
   nfcUid?: string;
 }
 
@@ -57,20 +60,25 @@ async function ownedTag(uid: string, tagId: string) {
 }
 
 /** Citizen: signed payload plus a fresh write password for a new tag. The app writes and locks the tag. */
-async function assertRoomForAnotherTag(uid: string) {
-  const active = await tags().where("ownerUid", "==", uid).where("status", "==", "active").count().get();
-  if (active.data().count >= MAX_ACTIVE_TAGS) {
-    throw conflict(`You can have at most ${MAX_ACTIVE_TAGS} active tags. Revoke one first.`);
-  }
+/** Counted in code (at most 4 documents), so old tags with no `kind` count as NFC. */
+async function assertRoomForAnotherTag(uid: string, kind: TagKind) {
+  const active = await tags().where("ownerUid", "==", uid).where("status", "==", "active").get();
+  const problem = tagLimitProblem(kind, active.docs.map((d) => d.data() as TagDoc));
+  if (problem) throw conflict(problem);
+}
+
+/** NFC-only steps (writing, locking, confirming a chip) make no sense for a QR-only code. */
+function assertNfc(tag: TagDoc) {
+  if (tagKind(tag) !== "nfc") throw badRequest("This is a QR code, not an NFC tag.");
 }
 
 export async function prepareTagWrite(uid: string, label: string): Promise<TagWriteResponse> {
-  await assertRoomForAnotherTag(uid);
+  await assertRoomForAnotherTag(uid, "nfc");
   const tagId = newTagId();
   const writePlan = plan(await loadProfile(uid), tagId);
   const { pwd, pack } = newTagPassword();
   const batch = db().batch();
-  batch.set(tags().doc(tagId), { ownerUid: uid, label, status: "pending", createdAt: FieldValue.serverTimestamp() });
+  batch.set(tags().doc(tagId), { ownerUid: uid, label, kind: "nfc", status: "pending", createdAt: FieldValue.serverTimestamp() });
   batch.set(tagSecrets().doc(tagId), { sealed: sealSecret(Buffer.concat([pwd, pack]), env.secretKey()) });
   await batch.commit();
   return { ...writePlan, pwd: pwd.toString("hex"), pack: pack.toString("hex") };
@@ -79,9 +87,10 @@ export async function prepareTagWrite(uid: string, label: string): Promise<TagWr
 /** Citizen: the app read the tag back successfully, so it becomes active. */
 export async function confirmTagWrite(uid: string, tagId: string, nfcUid: string) {
   const { ref, tag } = await ownedTag(uid, tagId);
+  assertNfc(tag);
   if (tag.status === "revoked") throw conflict("This tag was revoked.");
   // Several tags can be prepared at once, so the limit is checked again when one goes live.
-  if (tag.status === "pending") await assertRoomForAnotherTag(uid);
+  if (tag.status === "pending") await assertRoomForAnotherTag(uid, "nfc");
   await ref.update({ status: "active", nfcUid, writtenAt: FieldValue.serverTimestamp() });
   await audit({ actorUid: uid, action: tag.status === "pending" ? "tag.activated" : "tag.rewritten", tagId });
   return { ok: true };
@@ -94,11 +103,25 @@ export async function confirmTagWrite(uid: string, tagId: string, nfcUid: string
  */
 export async function prepareTagRewrite(uid: string, tagId: string): Promise<TagWriteResponse> {
   const { tag } = await ownedTag(uid, tagId);
+  assertNfc(tag);
   if (tag.status === "revoked") throw conflict("This tag was revoked, so it can't be updated.");
   const sealed = (await tagSecrets().doc(tagId).get()).data() as TagSecretDoc | undefined;
   if (!sealed) throw new Error(`tagSecrets/${tagId} missing`);
   const secret = openSecret(sealed.sealed, env.secretKey());
   return { ...plan(await loadProfile(uid), tagId), pwd: secret.subarray(0, 4).toString("hex"), pack: secret.subarray(4).toString("hex") };
+}
+
+/**
+ * Citizen: a QR-only code. It holds just the link to /e/<tagId>, so there is nothing to sign, write or lock:
+ * it is active straight away. Needs a filled-in profile, like an NFC tag.
+ */
+export async function createQrCode(uid: string, label: string) {
+  await loadProfile(uid);
+  await assertRoomForAnotherTag(uid, "qr");
+  const tagId = newTagId();
+  await tags().doc(tagId).set({ ownerUid: uid, label, kind: "qr", status: "active", createdAt: FieldValue.serverTimestamp() });
+  await audit({ actorUid: uid, action: "tag.qrCreated", tagId });
+  return { tagId, url: qrLink(env.publicBaseUrl(), tagId) };
 }
 
 /** Citizen: deactivate a lost tag, from the app or the website. */
@@ -115,12 +138,12 @@ export type PublicEmergency =
   | { status: "not-found" };
 
 /** Anyone: Tier-1 info for /e/<tagId>, used when the phone opened the tag's URL instead of reading its record. */
-export async function publicEmergencyView(tagId: string): Promise<PublicEmergency> {
+export async function publicEmergencyView(tagId: string, via: ScanSource = "web"): Promise<PublicEmergency> {
   const tag = (await tags().doc(tagId).get()).data() as TagDoc | undefined;
   if (!tag || tag.status === "pending") return { status: "not-found" };
   if (tag.status === "revoked") return { status: "revoked" };
   const profile = (await db().collection("emergencyProfiles").doc(tag.ownerUid).get()).data() as EmergencyProfile | undefined;
   if (!profile) return { status: "not-found" };
-  await db().collection("publicScans").add({ tagId, ownerUid: tag.ownerUid, scannedAt: FieldValue.serverTimestamp(), via: "web" });
+  await db().collection("publicScans").add({ tagId, ownerUid: tag.ownerUid, scannedAt: FieldValue.serverTimestamp(), via });
   return { status: "active", payload: buildPayload(profile, tagId, Math.floor(Date.now() / 1000)) };
 }

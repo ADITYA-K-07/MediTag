@@ -2,6 +2,7 @@
 
 import { collection, limit, onSnapshot, orderBy, query, where, type Query, type Timestamp } from "firebase/firestore";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/auth/AuthProvider";
 import { Icon } from "@/components/Icon";
@@ -13,7 +14,10 @@ interface TagRow {
   id: string;
   label: string;
   status: "pending" | "active" | "revoked";
+  /** Missing on tags made before QR codes existed: those are NFC. */
+  kind?: "nfc" | "qr";
   writtenAt?: Timestamp;
+  createdAt?: Timestamp;
 }
 
 interface Notification {
@@ -50,14 +54,20 @@ export function CitizenHome() {
   const tags = useLive<TagRow>(user?.uid, tagsQuery);
   const notifications = useLive<Notification>(user?.uid, notificationsQuery);
   const [revoking, setRevoking] = useState<string | null>(null);
+  const [creatingQr, setCreatingQr] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
 
   const strength = profile ? completeness(profile) : null;
   const visibleTags = (tags ?? []).filter((t) => t.status !== "pending").sort((a, b) => a.label.localeCompare(b.label));
-  const activeCount = visibleTags.filter((t) => t.status === "active").length;
+  const active = visibleTags.filter((t) => t.status === "active");
+  const activeNfc = active.filter((t) => t.kind !== "qr").length;
+  const hasQr = active.some((t) => t.kind === "qr");
 
   async function revoke(tag: TagRow) {
-    if (!confirm(`Revoke your ${tag.label} tag? Anyone who scans it will see "This tag has been deactivated".`)) return;
+    const what = tag.kind === "qr" ? "QR code" : `${tag.label} tag`;
+    const extra = tag.kind === "qr" ? "" : " Any QR code printed for it stops working too.";
+    if (!confirm(`Revoke your ${what}? Anyone who scans it will see "This tag has been deactivated".${extra}`)) return;
     setRevoking(tag.id);
     setError(null);
     try {
@@ -66,6 +76,18 @@ export function CitizenHome() {
       setError((e as Error).message);
     } finally {
       setRevoking(null);
+    }
+  }
+
+  async function createQr() {
+    setCreatingQr(true);
+    setError(null);
+    try {
+      const { tagId } = await callApi<{ tagId: string }>("/api/tags/qr", { label: "QR code" });
+      router.push(`/citizen/tags/${tagId}/print`);
+    } catch (e) {
+      setError((e as Error).message);
+      setCreatingQr(false);
     }
   }
 
@@ -113,23 +135,40 @@ export function CitizenHome() {
         <section className="flex flex-col gap-3 rounded-[28px] bg-white p-6">
           <div className="flex items-center justify-between">
             <h2 className="font-bold">My tags</h2>
-            <span className="text-sm text-ink-muted">{activeCount} of 3 active</span>
+            <span className="text-sm text-ink-muted">{activeNfc} of 3 NFC · {hasQr ? 1 : 0} of 1 QR</span>
           </div>
           {tags === null ? (
             <p className="text-sm text-ink-muted">Loading…</p>
           ) : visibleTags.length === 0 ? (
             <p className="rounded-2xl bg-sky-pastel p-4 text-sm text-sky">
-              No tags yet. Tags are programmed from the <b>MediTag app</b>: open it, tap <b>Program a tag</b>, and hold the tag to your phone.
+              No tags yet. NFC tags are programmed from the <b>MediTag app</b>: open it, tap <b>Program a tag</b>, and hold the tag to your phone. Or make a QR code below.
             </p>
           ) : (
             <ul className="flex flex-col">
               {visibleTags.map((t) => (
-                <li key={t.id} className="flex items-center gap-3 border-b border-line py-3 last:border-0">
-                  <div className="flex-1">
-                    <p className="font-semibold">{t.label}</p>
-                    <p className="text-[12.5px] text-ink-muted">{t.writtenAt ? `Written ${fmt(t.writtenAt)}` : ""}</p>
+                <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-3 last:border-0">
+                  <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${t.kind === "qr" ? "bg-lavender-pastel text-lavender" : "bg-sky-pastel text-sky"}`}>
+                    <Icon name={t.kind === "qr" ? "scan" : "nfc"} size={18} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-2 font-semibold">
+                      {t.label}
+                      {t.kind === "qr" && <span className="rounded-md bg-lavender-pastel px-1.5 py-0.5 text-[10.5px] font-extrabold tracking-wide text-lavender">QR</span>}
+                    </p>
+                    <p className="text-[12.5px] text-ink-muted">
+                      {t.writtenAt ? `Written ${fmt(t.writtenAt)}` : t.kind === "qr" && t.createdAt ? `Made ${fmt(t.createdAt)}` : ""}
+                    </p>
                   </div>
                   <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${STATUS[t.status].cls}`}>{STATUS[t.status].label}</span>
+                  {t.status === "active" && (
+                    <Link
+                      href={`/citizen/tags/${t.id}/print`}
+                      className="flex h-9 items-center rounded-full border border-line px-3 text-xs font-bold text-navy hover:bg-bg"
+                      title={t.kind === "qr" ? "Print or save this QR code" : "Print a QR code with this tag's link"}
+                    >
+                      {t.kind === "qr" ? "Print" : "QR"}
+                    </Link>
+                  )}
                   {t.status === "active" && (
                     <button onClick={() => revoke(t)} disabled={revoking === t.id} className="h-9 rounded-full border border-rose-pastel px-3 text-xs font-bold text-rose disabled:opacity-50">
                       {revoking === t.id ? "Revoking…" : "Revoke"}
@@ -138,6 +177,21 @@ export function CitizenHome() {
                 </li>
               ))}
             </ul>
+          )}
+          {tags !== null && !hasQr && (
+            <div className="mt-1 flex flex-wrap items-center gap-3 rounded-2xl bg-lavender-pastel p-4">
+              <p className="flex-[1_1_200px] text-sm text-lavender">
+                <b>No NFC on their phone?</b> A QR code opens the same emergency page with any phone camera. It needs internet; NFC tags also work offline.
+              </p>
+              <button
+                onClick={createQr}
+                disabled={creatingQr || !exists}
+                title={exists ? undefined : "Fill in your emergency profile first."}
+                className="mt-press h-10 rounded-full bg-navy px-4 text-sm font-bold text-white hover:bg-[#262A45] disabled:opacity-50"
+              >
+                {creatingQr ? "Making…" : "Create QR code"}
+              </button>
+            </div>
           )}
           {error && <p role="alert" className="rounded-xl bg-peach-pastel p-3 text-sm text-peach">{error}</p>}
         </section>
