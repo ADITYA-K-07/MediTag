@@ -4,6 +4,7 @@ import { onIdTokenChanged, signOut as fbSignOut, type User } from "firebase/auth
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import { createContext, useContext, useEffect, useState } from "react";
 import { auth, db, firebaseConfigured } from "@/lib/firebase/client";
+import { clearSessionPrefs } from "@/lib/session";
 
 export type Role = "citizen" | "doctor" | "admin";
 
@@ -19,7 +20,10 @@ const SessionContext = createContext<Session>({ user: null, role: null, verified
 
 export const useSession = () => useContext(SessionContext);
 
-export const signOut = () => fbSignOut(auth());
+export async function signOut() {
+  clearSessionPrefs();
+  await fbSignOut(auth());
+}
 
 /** Creates users/{uid} on first sign-in. firestore.rules only allow a client to create itself as a citizen. */
 async function ensureUserDoc(user: User) {

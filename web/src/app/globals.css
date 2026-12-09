@@ -86,3 +86,12 @@ body {
   [data-print-target="true"] { position: absolute; left: 0; top: 0; }
   [data-print-target="true"], [data-print-target="true"] * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* On phones the real-size card (85.6 mm) and sticker (80 mm) are wider than the screen, so the on-screen
+   preview is shrunk. Screen only: printing still uses the real size. */
+@media screen and (max-width: 430px) {
+  .print-preview { zoom: 0.82; }
+}
+@media screen and (max-width: 360px) {
+  .print-preview { zoom: 0.72; }
+}
