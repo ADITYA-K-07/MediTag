@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { signOut, useSession } from "@/components/auth/AuthProvider";
 import { Logo } from "@/components/Icon";
+import { idleTooLong, markActive, noteIdleLogout } from "@/lib/session";
 
 const NAV = [
   { href: "/citizen", label: "Dashboard" },
@@ -20,6 +21,36 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
   }, [loading, user, router]);
+
+  // Log out after 30 idle minutes unless the user chose "Keep me logged in" (see lib/session.ts).
+  // Checked on open, when the tab comes back to the front, and every minute while it stays open.
+  useEffect(() => {
+    if (!user) return;
+    const check = () => {
+      if (!idleTooLong()) return false;
+      noteIdleLogout();
+      signOut();
+      return true;
+    };
+    if (!check()) markActive();
+    let lastMark = Date.now();
+    const onActivity = () => {
+      if (Date.now() - lastMark < 15_000) return;
+      lastMark = Date.now();
+      if (!check()) markActive();
+    };
+    const onVisible = () => document.visibilityState === "visible" && check();
+    const timer = setInterval(check, 60_000);
+    window.addEventListener("pointerdown", onActivity);
+    window.addEventListener("keydown", onActivity);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("pointerdown", onActivity);
+      window.removeEventListener("keydown", onActivity);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [user]);
 
   if (loading || !user) {
     return (

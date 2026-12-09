@@ -84,33 +84,34 @@ export function PrintStudio({ tagId, baseUrl }: { tagId: string; baseUrl: string
             ? "Any phone camera opens your emergency page from this code, no app needed. It needs internet. If you lose it, revoke it from the dashboard."
             : `This code opens the same emergency page as your ${tag.label} tag, so phones without NFC can still read it. Print it on the card. Revoking the tag stops both.`}
         </p>
-        <p className="w-fit max-w-full truncate rounded-full bg-white px-3 py-1.5 font-mono text-xs text-ink-muted" title={link}>
+        <p className="w-fit max-w-full truncate rounded-full bg-white px-3 py-1.5 font-mono text-[11px] text-ink-muted sm:text-xs" title={link}>
           {link}
         </p>
       </div>
 
-      <label className="flex w-fit items-center gap-2.5 text-sm font-semibold text-navy">
+      <label className="flex items-start gap-2.5 text-sm font-semibold text-navy sm:w-fit sm:items-center">
         <input
           type="checkbox"
           checked={showName}
           disabled={!profile?.name}
           onChange={(e) => setShowName(e.target.checked)}
-          className="size-4 accent-[var(--navy)]"
+          className="mt-0.5 size-4 shrink-0 accent-[var(--navy)] sm:mt-0"
         />
-        Show my name on the card and wallpaper
-        <span className="font-normal text-ink-muted">(off by default, for privacy)</span>
+        <span>
+          Show my name on the card and wallpaper <span className="font-normal text-ink-muted">(off by default, for privacy)</span>
+        </span>
       </label>
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-5">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-5">
         <Panel title="Wallet card" note="Credit-card size, 85.6 × 54 mm. Cut along the edge.">
-          <div className="flex justify-center py-2">
+          <div className="print-preview flex justify-center py-2">
             <WalletCard matrix={matrix} headline={headline} name={name} printTarget={printing === "card"} />
           </div>
           <PrintButton onClick={() => setPrinting("card")} label="Print wallet card" />
         </Panel>
 
         <Panel title="Car sticker" note="80 mm square. Stick it inside the windscreen, facing out.">
-          <div className="flex justify-center py-2">
+          <div className="print-preview flex justify-center py-2">
             <CarSticker matrix={matrix} printTarget={printing === "sticker"} />
           </div>
           <PrintButton onClick={() => setPrinting("sticker")} label="Print car sticker" />
@@ -139,7 +140,7 @@ function BackLink() {
 
 function Panel({ title, note, children }: { title: string; note: string; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col gap-3 rounded-[28px] bg-white p-6">
+    <section className="flex min-w-0 flex-col gap-3 rounded-[28px] bg-white p-4 sm:p-6">
       <div>
         <h2 className="font-bold">{title}</h2>
         <p className="text-sm text-ink-muted">{note}</p>

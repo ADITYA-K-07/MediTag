@@ -5,20 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/auth/AuthProvider";
+import { fmtTime, TagItem, type TagRow } from "@/components/account/TagItem";
 import { Icon } from "@/components/Icon";
 import { callApi } from "@/lib/apiClient";
 import { db } from "@/lib/firebase/client";
 import { completeness, useEmergencyProfile } from "@/lib/profile";
 
-interface TagRow {
-  id: string;
-  label: string;
-  status: "pending" | "active" | "revoked";
-  /** Missing on tags made before QR codes existed: those are NFC. */
-  kind?: "nfc" | "qr";
-  writtenAt?: Timestamp;
-  createdAt?: Timestamp;
-}
 
 interface Notification {
   id: string;
@@ -27,13 +19,8 @@ interface Notification {
   createdAt?: Timestamp;
 }
 
-const STATUS = {
-  active: { label: "Active", cls: "bg-mint-pastel text-mint" },
-  pending: { label: "Not finished", cls: "bg-peach-pastel text-peach" },
-  revoked: { label: "Revoked", cls: "bg-line text-ink-muted" },
-} as const;
 
-const fmt = (t?: Timestamp) => (t ? t.toDate().toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
+const fmt = fmtTime;
 
 /** Live query results; `build` must be a module-level function so it stays stable between renders. */
 function useLive<T>(uid: string | undefined, build: (uid: string) => Query) {
@@ -114,7 +101,7 @@ export function CitizenHome() {
       )}
 
       <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-5">
-        <section className="flex flex-col gap-4 rounded-[28px] bg-white p-6">
+        <section className="flex flex-col gap-4 rounded-[28px] bg-white p-5 sm:p-6">
           <div className="flex items-center gap-4">
             <Ring percent={strength?.percent ?? 0} />
             <div>
@@ -132,8 +119,8 @@ export function CitizenHome() {
           <Link href="/citizen/profile" className="mt-auto text-sm font-semibold text-lavender">Edit emergency profile →</Link>
         </section>
 
-        <section className="flex flex-col gap-3 rounded-[28px] bg-white p-6">
-          <div className="flex items-center justify-between">
+        <section className="flex flex-col gap-3 rounded-[28px] bg-white p-5 sm:p-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
             <h2 className="font-bold">My tags</h2>
             <span className="text-sm text-ink-muted">{activeNfc} of 3 NFC · {hasQr ? 1 : 0} of 1 QR</span>
           </div>
@@ -146,48 +133,20 @@ export function CitizenHome() {
           ) : (
             <ul className="flex flex-col">
               {visibleTags.map((t) => (
-                <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-3 last:border-0">
-                  <span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${t.kind === "qr" ? "bg-lavender-pastel text-lavender" : "bg-sky-pastel text-sky"}`}>
-                    <Icon name={t.kind === "qr" ? "scan" : "nfc"} size={18} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-2 font-semibold">
-                      {t.label}
-                      {t.kind === "qr" && <span className="rounded-md bg-lavender-pastel px-1.5 py-0.5 text-[10.5px] font-extrabold tracking-wide text-lavender">QR</span>}
-                    </p>
-                    <p className="text-[12.5px] text-ink-muted">
-                      {t.writtenAt ? `Written ${fmt(t.writtenAt)}` : t.kind === "qr" && t.createdAt ? `Made ${fmt(t.createdAt)}` : ""}
-                    </p>
-                  </div>
-                  <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${STATUS[t.status].cls}`}>{STATUS[t.status].label}</span>
-                  {t.status === "active" && (
-                    <Link
-                      href={`/citizen/tags/${t.id}/print`}
-                      className="flex h-9 items-center rounded-full border border-line px-3 text-xs font-bold text-navy hover:bg-bg"
-                      title={t.kind === "qr" ? "Print or save this QR code" : "Print a QR code with this tag's link"}
-                    >
-                      {t.kind === "qr" ? "Print" : "QR"}
-                    </Link>
-                  )}
-                  {t.status === "active" && (
-                    <button onClick={() => revoke(t)} disabled={revoking === t.id} className="h-9 rounded-full border border-rose-pastel px-3 text-xs font-bold text-rose disabled:opacity-50">
-                      {revoking === t.id ? "Revoking…" : "Revoke"}
-                    </button>
-                  )}
-                </li>
+                <TagItem key={t.id} tag={t} revoking={revoking === t.id} onRevoke={() => revoke(t)} />
               ))}
             </ul>
           )}
           {tags !== null && !hasQr && (
-            <div className="mt-1 flex flex-wrap items-center gap-3 rounded-2xl bg-lavender-pastel p-4">
-              <p className="flex-[1_1_200px] text-sm text-lavender">
+            <div className="mt-1 flex flex-col gap-3 rounded-2xl bg-lavender-pastel p-4 sm:flex-row sm:items-center">
+              <p className="flex-1 text-sm text-lavender">
                 <b>No NFC on their phone?</b> A QR code opens the same emergency page with any phone camera. It needs internet; NFC tags also work offline.
               </p>
               <button
                 onClick={createQr}
                 disabled={creatingQr || !exists}
                 title={exists ? undefined : "Fill in your emergency profile first."}
-                className="mt-press h-10 rounded-full bg-navy px-4 text-sm font-bold text-white hover:bg-[#262A45] disabled:opacity-50"
+                className="mt-press h-11 shrink-0 rounded-full bg-navy px-5 text-sm font-bold text-white hover:bg-[#262A45] disabled:opacity-50 sm:h-10"
               >
                 {creatingQr ? "Making…" : "Create QR code"}
               </button>
@@ -197,7 +156,7 @@ export function CitizenHome() {
         </section>
       </div>
 
-      <section className="rounded-[28px] bg-white p-6">
+      <section className="rounded-[28px] bg-white p-5 sm:p-6">
         <h2 className="font-bold">Recent activity</h2>
         {notifications && notifications.length > 0 ? (
           <ul className="mt-2 flex flex-col">
