@@ -70,13 +70,25 @@ export function ProfileEditor() {
               <Choices options={SEXES} value={draft.sex} onChange={(sex) => update({ sex })} />
             </Field>
           </div>
-          <label className="flex items-center justify-between gap-3 rounded-xl border border-line px-4 py-3">
-            <span className="font-semibold">I&apos;m a registered organ donor</span>
-            <span className="flex items-center gap-3">
-              <OnTagSwitch value={onTag("organDonor")} onChange={(v) => setOnTag("organDonor", v)} />
-              <input type="checkbox" checked={draft.organDonor ?? false} onChange={(e) => update({ organDonor: e.target.checked })} className="size-5 accent-[var(--mint-strong)]" />
-            </span>
-          </label>
+          {/* Same shape as the other fields: title + On tag switch, then the answer. The tick box has its own
+              label, so tapping the sentence ticks the box instead of flipping the switch. */}
+          <Field label="Organ donor" htmlFor="organDonor" onTag={onTag("organDonor")} setOnTag={(v) => setOnTag("organDonor", v)}>
+            <label
+              htmlFor="organDonor"
+              className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3 transition-colors ${
+                draft.organDonor ? "border-mint bg-mint-pastel" : "border-line bg-white"
+              }`}
+            >
+              <input
+                id="organDonor"
+                type="checkbox"
+                checked={draft.organDonor ?? false}
+                onChange={(e) => update({ organDonor: e.target.checked })}
+                className="size-5 shrink-0 accent-[var(--mint-strong)]"
+              />
+              <span className="font-semibold">I&apos;m a registered organ donor</span>
+            </label>
+          </Field>
         </Card>
 
         <Card title="Blood group" onTag={onTag("bloodGroup")} setOnTag={(v) => setOnTag("bloodGroup", v)}>
