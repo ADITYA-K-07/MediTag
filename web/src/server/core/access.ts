@@ -4,8 +4,24 @@ export const TAP_WINDOW_MS = 10 * 60 * 1000;
 export const CLOCK_SKEW_MS = 2 * 60 * 1000;
 export const ACCESS_DURATION_MS = 24 * 60 * 60 * 1000;
 export const MAX_ACTIVE_TAGS = 3;
+export const MAX_ACTIVE_QR = 1;
 
 export type TagStatus = 'pending' | 'active' | 'revoked';
+
+/** How a MediTag reaches a phone. Tags written before QR codes existed have no `kind`: they are NFC. */
+export type TagKind = 'nfc' | 'qr';
+export const tagKind = (tag: { kind?: TagKind }): TagKind => tag.kind ?? 'nfc';
+
+/**
+ * Up to 3 active NFC tags and 1 active QR-only code per citizen. A printed QR for an NFC tag reuses that
+ * tag's link, so it is not a separate code and never counts here. Returns the refusal message, or null.
+ */
+export function tagLimitProblem(kind: TagKind, activeTags: { kind?: TagKind }[]): string | null {
+  const used = activeTags.filter((t) => tagKind(t) === kind).length;
+  if (kind === 'nfc' && used >= MAX_ACTIVE_TAGS) return `You can have at most ${MAX_ACTIVE_TAGS} active NFC tags. Revoke one first.`;
+  if (kind === 'qr' && used >= MAX_ACTIVE_QR) return 'You already have a QR code. Revoke it first to make a new one.';
+  return null;
+}
 
 export type AccessDenial = 'doctor-not-verified' | 'tag-not-found' | 'tag-inactive' | 'tag-mismatch' | 'tap-expired';
 

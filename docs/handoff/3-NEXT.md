@@ -46,7 +46,7 @@
 
 ### D. Citizen extras
 - An access log page (doctor views and anonymous scans from `publicScans` and `auditLogs`).
-- A QR wallet card PDF, pointing to the same `/e/<tagId>`.
+- ~~A QR wallet card~~ Done on `feature/qr-codes` (see `docs/features/qr-codes.md`). Still to do: show "via QR" vs "via NFC" in the access log page.
 - Settings: download my data and delete my account (DPDP).
 - The app's emergency card: add GPS to "Send my location" (needs the geolocator package and a permission).
 

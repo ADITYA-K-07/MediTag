@@ -19,14 +19,16 @@ export default function EmergencyPage(props: PageProps<"/e/[tagId]">) {
         <span className="font-heading text-[17px] font-bold">Emergency info</span>
       </div>
       <Suspense fallback={<CardSkeleton />}>
-        <EmergencyDetails params={props.params} />
+        <EmergencyDetails params={props.params} searchParams={props.searchParams} />
       </Suspense>
     </main>
   );
 }
 
-async function EmergencyDetails({ params }: { params: Promise<{ tagId: string }> }) {
-  const result = await getPublicEmergency((await params).tagId);
+async function EmergencyDetails({ params, searchParams }: Pick<PageProps<"/e/[tagId]">, "params" | "searchParams">) {
+  // QR codes link here with ?via=qr, so the owner's access log can say how the page was opened.
+  const via = (await searchParams).via === "qr" ? "qr" : "web";
+  const result = await getPublicEmergency((await params).tagId, via);
   if (result.status === "active") return <EmergencyCard payload={result.payload} trust="server" offline={false} />;
 
   const notice = {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { decideAccess, normaliseUid, TAP_WINDOW_MS } from './access';
+import { decideAccess, normaliseUid, tagKind, tagLimitProblem, TAP_WINDOW_MS } from './access';
 import { decodeEnvelope, encodeEnvelope, EnvelopeError, envelopeLength } from './envelope';
 import { newTagId, newTagPassword, TAG_ID_PATTERN } from './ids';
-import { fitsOnNtag216, NTAG216_USER_BYTES, tagBytesNeeded, uriPayloadLength } from './ndef';
+import { fitsOnNtag216, NTAG216_USER_BYTES, qrLink, tagBytesNeeded, uriPayloadLength } from './ndef';
 import { buildPayload, EmergencyProfile, encodePayloadJson, validatePayload } from './payload';
 import { openSecret, sealSecret } from './secrets';
 import { generateSigningKeyPair, rawPublicKey, signBytes, verifyBytes } from './signing';
@@ -197,5 +197,32 @@ describe('decideAccess', () => {
 
   it('normalises UIDs from different platforms', () => {
     expect(normaliseUid('04:a2:1b')).toBe(normaliseUid('04A21B'));
+  });
+});
+
+describe('QR codes', () => {
+  it('allow 3 NFC tags and 1 QR-only code, counted separately', () => {
+    const nfc = { kind: 'nfc' as const };
+    const qr = { kind: 'qr' as const };
+    expect(tagLimitProblem('nfc', [nfc, nfc, qr])).toBeNull();
+    expect(tagLimitProblem('nfc', [nfc, nfc, nfc])).toMatch(/at most 3/);
+    expect(tagLimitProblem('qr', [nfc, nfc, nfc])).toBeNull();
+    expect(tagLimitProblem('qr', [qr])).toMatch(/already have a QR code/);
+  });
+
+  it('count tags made before QR codes existed (no kind) as NFC', () => {
+    expect(tagKind({})).toBe('nfc');
+    expect(tagLimitProblem('nfc', [{}, {}, {}])).toMatch(/at most 3/);
+    expect(tagLimitProblem('qr', [{}, {}, {}])).toBeNull();
+  });
+
+  it('never give a doctor access: a QR-only code has no chip to tap', () => {
+    const qrOnly = { status: 'active' as const };
+    const d = decideAccess({ doctorVerified: true, tag: qrOnly, nfcUid: '04A21B3C4D5E80', tappedAt: NOW, now: NOW });
+    expect(d).toEqual({ ok: false, reason: 'tag-mismatch' });
+  });
+
+  it('link to the tag page, marked as a QR scan', () => {
+    expect(qrLink('https://meditag.app/', 'k8Fq2xLm9Pz4Rt7W')).toBe('https://meditag.app/e/k8Fq2xLm9Pz4Rt7W?via=qr');
   });
 });
