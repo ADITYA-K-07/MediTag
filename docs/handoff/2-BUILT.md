@@ -26,7 +26,7 @@
 ## Repository layout
 
 ```
-web/      Next.js 16.4 (App Router, Turbopack, Cache Components ON) + Tailwind v4: website AND server API
+web/      Next.js 16.4.6 (App Router, Turbopack, Cache Components ON) + Tailwind v4: website AND server API
   src/app/            pages: / (home), /scan, /e/[tagId], (account)/login, (account)/citizen, (account)/citizen/profile
   src/app/api/        route handlers (see the API table below)
   src/server/         server-only: env.ts, firebase.ts (Admin SDK), http.ts (handle/requireUser/errors),
