@@ -40,9 +40,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Roles live in custom claims (set by the admin API), so read them from the ID token.
     return onIdTokenChanged(auth(), async (user) => {
       if (!user) return setSession({ user: null, role: null, verified: false, loading: false });
-      await ensureUserDoc(user).catch((e) => console.error("Could not create user profile", e));
-      const { claims } = await user.getIdTokenResult();
-      setSession({ user, role: (claims.role as Role) ?? "citizen", verified: claims.verified === true, loading: false });
+      // Signed in, but the role isn't known yet: say "loading" (not "signed out") until it is, or signed-in pages
+      // would see no user for a moment and bounce back to /login.
+      setSession((s) => (s.user?.uid === user.uid ? s : { user: null, role: null, verified: false, loading: true }));
+      // Don't let a slow or offline Firestore hold up the login: the user doc is created in the background.
+      ensureUserDoc(user).catch((e) => console.error("Could not create user profile", e));
+      try {
+        const { claims } = await user.getIdTokenResult();
+        setSession({ user, role: (claims.role as Role) ?? "citizen", verified: claims.verified === true, loading: false });
+      } catch (e) {
+        console.error("Could not read login token", e);
+        setSession({ user, role: "citizen", verified: false, loading: false });
+      }
     });
   }, []);
 
