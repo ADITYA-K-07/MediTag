@@ -57,7 +57,21 @@ export function LoginFlow() {
   // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of sessionStorage after mount
   useEffect(() => setIdleNote(takeIdleLogoutNote()), []);
 
-  useEffect(() => () => verifier.current?.clear(), []);
+  // Firebase throws auth/internal-error if the invisible reCAPTCHA is cleared twice or after its box has left
+  // the page (e.g. when this page switches to "You're logged in"), so clearing is always safe to call.
+  const resetVerifier = () => {
+    try {
+      verifier.current?.clear();
+    } catch {
+      // already gone
+    }
+    verifier.current = null;
+  };
+  useEffect(() => () => resetVerifier(), []);
+  // Once logged in, the reCAPTCHA has done its job; drop it before its box disappears.
+  useEffect(() => {
+    if (user) resetVerifier();
+  }, [user]);
 
   async function sendCode(e: React.FormEvent) {
     e.preventDefault();
@@ -72,8 +86,7 @@ export function LoginFlow() {
       verifier.current ??= new RecaptchaVerifier(auth(), "recaptcha", { size: "invisible" });
       setConfirmation(await signInWithPhoneNumber(auth(), toE164(digits), verifier.current));
     } catch (err) {
-      verifier.current?.clear();
-      verifier.current = null;
+      resetVerifier();
       setError(message(err));
     } finally {
       setBusy(false);
