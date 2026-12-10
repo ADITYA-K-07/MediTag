@@ -5,7 +5,7 @@ import type { DecodedIdToken } from "firebase-admin/auth";
 import { audit } from "./activity";
 import { hasActiveGrant, isVerifiedDoctor } from "./doctors";
 import { env } from "./env";
-import { badRequest, forbidden } from "./http";
+import { ApiError, badRequest, forbidden } from "./http";
 
 // Medical files live in a PRIVATE Supabase Storage bucket (free tier). Clients never get bucket
 // credentials: they get a one-off signed upload URL, and download links valid for 5 minutes.
@@ -13,6 +13,12 @@ import { badRequest, forbidden } from "./http";
 const MAX_BYTES = 20 * 1024 * 1024;
 const ALLOWED_TYPES = /^(application\/pdf|image\/(jpeg|png|webp|heic))$/;
 const DOWNLOAD_SECONDS = 5 * 60;
+
+/** Supabase unreachable (free projects pause after a week without use) → a clear 503 instead of a 500. */
+function storageError(error: unknown): never {
+  console.error("Supabase Storage error", error);
+  throw new ApiError(503, "File storage is unavailable right now. Try again in a few minutes.");
+}
 
 const bucket = () =>
   createClient(env.supabaseUrl(), env.supabaseServiceKey(), { auth: { persistSession: false } }).storage.from(env.supabaseBucket());
@@ -29,8 +35,8 @@ export async function createUploadUrl(uid: string, fileName: string, contentType
   const safeName = fileName.replace(/[^A-Za-z0-9._-]+/g, "_").slice(-80) || "file";
   const folder = purpose === "licence" ? `${LICENCE_PREFIX}/${uid}` : uid;
   const path = `${folder}/${randomUUID()}-${safeName}`;
-  const { data, error } = await bucket().createSignedUploadUrl(path);
-  if (error) throw error;
+  const { data, error } = await bucket().createSignedUploadUrl(path).catch(storageError);
+  if (error) storageError(error);
   return { path: data.path, signedUrl: data.signedUrl };
 }
 
@@ -43,8 +49,8 @@ export async function createDownloadUrl(user: DecodedIdToken, path: string) {
   const parts = path.split("/");
   if (parts[0] === LICENCE_PREFIX) {
     if (!parts[1] || (parts[1] !== user.uid && user.role !== "admin")) throw forbidden("You don't have access to this file.");
-    const { data, error } = await bucket().createSignedUrl(path, DOWNLOAD_SECONDS);
-    if (error) throw error;
+    const { data, error } = await bucket().createSignedUrl(path, DOWNLOAD_SECONDS).catch(storageError);
+    if (error) storageError(error);
     return { url: data.signedUrl, expiresInSeconds: DOWNLOAD_SECONDS };
   }
   const patientUid = parts[0];
@@ -53,8 +59,8 @@ export async function createDownloadUrl(user: DecodedIdToken, path: string) {
   if (!isOwner && !(isVerifiedDoctor(user) && (await hasActiveGrant(user.uid, patientUid)))) {
     throw forbidden("You don't have access to this file.");
   }
-  const { data, error } = await bucket().createSignedUrl(path, DOWNLOAD_SECONDS);
-  if (error) throw error;
+  const { data, error } = await bucket().createSignedUrl(path, DOWNLOAD_SECONDS).catch(storageError);
+  if (error) storageError(error);
   if (!isOwner) await audit({ actorUid: user.uid, action: "file.viewed", targetUid: patientUid, extra: { path } });
   return { url: data.signedUrl, expiresInSeconds: DOWNLOAD_SECONDS };
 }
