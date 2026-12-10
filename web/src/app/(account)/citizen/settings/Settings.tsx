@@ -77,7 +77,7 @@ export function Settings() {
           {kept
             ? "You chose to stay logged in on this device."
             : "You'll be logged out when you close the browser or after 30 minutes without activity."}{" "}
-          Logging out also clears the saved copy of your records from this browser.
+         
         </p>
         <button onClick={() => signOut().then(() => router.replace("/"))} className={`${secondaryBtn} w-full sm:w-fit`}>Log out</button>
       </Panel>

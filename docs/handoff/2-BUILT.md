@@ -63,7 +63,7 @@ PLAN.md, SETUP.md (free-tier account setup), README.md
 - **Settings** `/citizen/settings`: download my data (JSON), delete my account (`POST /api/account/delete`, type DELETE; removes profile, records, files, tags, grants, login).
 - **Doctors** (log in with phone OTP like citizens): `/doctor/register` (council, reg. no., hospital, certificate upload to `doctorDocs/<uid>/`) → pending → admin approves → `/doctor` dashboard with **Tap a patient's tag** (Web NFC, Android Chrome) and recent patients → `/doctor/patients/[uid]` full profile, history, add note. All reads go through `/api/doctor/patients…` (server checks the 24 h grant, logs `record.viewed`).
 - **Admin** `/admin`: doctors waiting (view certificate, approve/reject with reason, revoke), audit log. First admin: `npm run make-admin -- <number>` (run by the user).
-- **Sessions:** logged out on browser close or after 30 idle min unless "Keep me logged in"; log out clears the Firestore offline cache.
+- **Sessions:** logged out on browser close or after 30 idle min unless "Keep me logged in". (Clearing the Firestore offline cache on log out was tried and removed: deleting IndexedDB while another tab has it open blocks the next login.)
 - **QR codes** (merged, spec in `docs/features/qr-codes.md`): **Create QR code** on the dashboard (max 1 QR-only code, separate from the 3 NFC tags), a **QR** button on every NFC tag, and `/citizen/tags/[tagId]/print` with a wallet card, car sticker (both in mm, browser print) and a lock-screen wallpaper PNG. The QR holds only `<PUBLIC_BASE_URL>/e/<tagId>?via=qr`; scans are logged `via: "qr"`. QR codes never give doctors access (no chip UID).
 - **/citizen/profile editor:**
   - every field, each with an **On tag / Cloud only** switch

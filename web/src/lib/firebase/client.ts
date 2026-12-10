@@ -2,7 +2,7 @@
 
 import { getApps, initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
-import { clearIndexedDbPersistence, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, terminate, type Firestore } from "firebase/firestore";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, type Firestore } from "firebase/firestore";
 
 // Browser-side Firebase (Spark plan: Auth + Firestore). Only account pages import this, so the public
 // scan and emergency pages never download the Firebase SDK.
@@ -27,18 +27,3 @@ export const db = () =>
     ignoreUndefinedProperties: true,
   }));
 
-/**
- * On log out: drop the offline copy of the user's profile and records from this browser, so the next
- * person on a shared phone can't read it from the cache. The next db() call starts a fresh client.
- */
-export async function clearLocalData() {
-  const current = firestore;
-  if (!current) return;
-  firestore = undefined;
-  try {
-    await terminate(current);
-    await clearIndexedDbPersistence(current);
-  } catch (e) {
-    console.warn("Could not clear the offline cache", e);
-  }
-}
