@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../api/meditag_api.dart';
 import '../theme/tokens.dart';
+import 'doctor_screens.dart';
 import 'login_screen.dart';
 import 'tag_write_screen.dart';
 
@@ -30,6 +31,23 @@ class CitizenHome extends StatefulWidget {
 
 class _CitizenHomeState extends State<CitizenHome> {
   String _label = _labels.first;
+  bool _isDoctor = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRole();
+  }
+
+  /// Verified doctors (custom claims set by an admin on the website) also get "Open a patient".
+  Future<void> _loadRole() async {
+    try {
+      final claims = (await widget.user.getIdTokenResult(true)).claims ?? const {};
+      if (mounted) setState(() => _isDoctor = claims['role'] == 'doctor' && claims['verified'] == true);
+    } catch (_) {
+      // Offline: no doctor card; tag programming still works.
+    }
+  }
 
   Future<void> _open(Widget screen) async {
     final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => screen));
@@ -49,8 +67,23 @@ class _CitizenHomeState extends State<CitizenHome> {
         actions: [TextButton(onPressed: () => FirebaseAuth.instance.signOut(), child: const Text('Log out'))],
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 32), children: [
-        Text('Logged in as ${widget.user.phoneNumber ?? ''}', style: text.bodySmall),
+        Text('Logged in as ${widget.user.phoneNumber ?? ''}${_isDoctor ? ' · verified doctor' : ''}', style: text.bodySmall),
         const SizedBox(height: 20),
+        if (_isDoctor) ...[
+          _Card(
+            dark: true,
+            title: 'Doctor: open a patient',
+            body: "Tap the patient's MediTag to see their full history for 24 hours. The patient is told and every view is logged.",
+            child: FilledButton.icon(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DoctorTapScreen())),
+              icon: const Icon(Icons.nfc),
+              style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white, foregroundColor: MtColors.navy, minimumSize: const Size.fromHeight(52), shape: const StadiumBorder()),
+              label: const Text("Tap a patient's tag", style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
         _Card(
           dark: true,
           title: 'Program a new tag',

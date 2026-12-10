@@ -31,6 +31,12 @@ function maskPhone(e164: string | null): string {
   return `+91 ••••• •${d.slice(-4)}`;
 }
 
+/** Where to go after logging in: ?next=/doctor etc. Only paths on this site. */
+function nextPath(): string {
+  const next = new URLSearchParams(window.location.search).get("next");
+  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/citizen";
+}
+
 /** Indian mobile numbers: 10 digits starting 6–9. */
 const toE164 = (digits: string) => `+91${digits}`;
 const validMobile = (digits: string) => /^[6-9]\d{9}$/.test(digits);
@@ -51,7 +57,21 @@ export function LoginFlow() {
   // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of sessionStorage after mount
   useEffect(() => setIdleNote(takeIdleLogoutNote()), []);
 
-  useEffect(() => () => verifier.current?.clear(), []);
+  // Firebase throws auth/internal-error if the invisible reCAPTCHA is cleared twice or after its box has left
+  // the page (e.g. when this page switches to "You're logged in"), so clearing is always safe to call.
+  const resetVerifier = () => {
+    try {
+      verifier.current?.clear();
+    } catch {
+      // already gone
+    }
+    verifier.current = null;
+  };
+  useEffect(() => () => resetVerifier(), []);
+  // Once logged in, the reCAPTCHA has done its job; drop it before its box disappears.
+  useEffect(() => {
+    if (user) resetVerifier();
+  }, [user]);
 
   async function sendCode(e: React.FormEvent) {
     e.preventDefault();
@@ -66,8 +86,7 @@ export function LoginFlow() {
       verifier.current ??= new RecaptchaVerifier(auth(), "recaptcha", { size: "invisible" });
       setConfirmation(await signInWithPhoneNumber(auth(), toE164(digits), verifier.current));
     } catch (err) {
-      verifier.current?.clear();
-      verifier.current = null;
+      resetVerifier();
       setError(message(err));
     } finally {
       setBusy(false);
@@ -84,7 +103,7 @@ export function LoginFlow() {
       markActive();
       setLoggingIn(true);
       await confirmation!.confirm(code);
-      router.replace("/citizen");
+      router.replace(nextPath());
     } catch (err) {
       setLoggingIn(false);
       setError(message(err));
@@ -117,9 +136,9 @@ export function LoginFlow() {
             On this device as <b className="text-navy">{maskPhone(user.phoneNumber)}</b>.
           </p>
         </div>
-        <Link href="/citizen" className="mt-press flex h-14 items-center justify-center rounded-full bg-navy font-bold text-white hover:bg-[#262A45]">
-          Continue to my dashboard
-        </Link>
+        <button onClick={() => router.replace(nextPath())} className="mt-press flex h-14 items-center justify-center rounded-full bg-navy font-bold text-white hover:bg-[#262A45]">
+          Continue
+        </button>
         <button onClick={() => signOut()} className="mt-press h-14 rounded-full bg-white font-bold text-navy hover:bg-white/80">
           Log out and use another number
         </button>

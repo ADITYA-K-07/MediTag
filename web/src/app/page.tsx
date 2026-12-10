@@ -144,7 +144,7 @@ export default function Home() {
               Get verified with your Medical Council registration. Tap a patient&apos;s tag to see surgeries, reports and prescriptions
               before you treat.
             </p>
-            <Link href="/login" className="mt-press mt-auto flex h-12 w-fit items-center gap-2 rounded-full bg-white px-6 font-bold text-navy hover:bg-white/85">
+            <Link href="/doctor" className="mt-press mt-auto flex h-12 w-fit items-center gap-2 rounded-full bg-white px-6 font-bold text-navy hover:bg-white/85">
               Doctor sign-up <Icon name="arrow" size={18} />
             </Link>
           </div>

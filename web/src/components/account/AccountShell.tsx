@@ -7,20 +7,27 @@ import { signOut, useSession } from "@/components/auth/AuthProvider";
 import { Logo } from "@/components/Icon";
 import { idleTooLong, markActive, noteIdleLogout } from "@/lib/session";
 
-const NAV = [
+const CITIZEN_NAV = [
   { href: "/citizen", label: "Dashboard" },
   { href: "/citizen/profile", label: "Emergency profile" },
+  { href: "/citizen/records", label: "Records" },
+  { href: "/citizen/activity", label: "Access log" },
+  { href: "/citizen/settings", label: "Settings" },
 ];
+const DOCTOR_NAV = [{ href: "/doctor", label: "Patients" }, ...CITIZEN_NAV];
+const ADMIN_NAV = [{ href: "/admin", label: "Admin" }, ...CITIZEN_NAV];
 
 /** Signed-in page frame. Sends visitors who aren't logged in to /login. */
 export function AccountShell({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useSession();
+  const { user, loading, role, verified } = useSession();
+  const nav = role === "admin" ? ADMIN_NAV : role === "doctor" && verified ? DOCTOR_NAV : CITIZEN_NAV;
   const router = useRouter();
   const path = usePathname();
 
   useEffect(() => {
-    if (!loading && !user) router.replace("/login");
-  }, [loading, user, router]);
+    // Come back here after logging in (e.g. "Doctor sign-up" → /doctor).
+    if (!loading && !user) router.replace(path && path !== "/citizen" ? `/login?next=${encodeURIComponent(path)}` : "/login");
+  }, [loading, user, router, path]);
 
   // Log out after 30 idle minutes unless the user chose "Keep me logged in" (see lib/session.ts).
   // Checked on open, when the tab comes back to the front, and every minute while it stays open.
@@ -66,8 +73,8 @@ export function AccountShell({ children }: { children: React.ReactNode }) {
         <Link href="/citizen" aria-label="MediTag dashboard">
           <Logo />
         </Link>
-        <nav aria-label="Account" className="order-3 flex w-full gap-1 overflow-x-auto sm:order-none sm:w-auto">
-          {NAV.map((n) => (
+        <nav aria-label="Account" className="order-3 -mx-1 flex w-full gap-1 overflow-x-auto px-1 pb-1 lg:order-none lg:w-auto lg:pb-0">
+          {nav.map((n) => (
             <Link
               key={n.href}
               href={n.href}

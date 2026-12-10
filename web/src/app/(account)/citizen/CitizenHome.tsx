@@ -33,6 +33,7 @@ function useLive<T>(uid: string | undefined, build: (uid: string) => Query) {
 }
 
 const tagsQuery = (uid: string) => query(collection(db(), "tags"), where("ownerUid", "==", uid));
+const recordsQuery = (uid: string) => query(collection(db(), "medicalRecords", uid, "entries"));
 const notificationsQuery = (uid: string) => query(collection(db(), "users", uid, "notifications"), orderBy("createdAt", "desc"), limit(5));
 
 export function CitizenHome() {
@@ -40,6 +41,7 @@ export function CitizenHome() {
   const { profile, exists } = useEmergencyProfile(user?.uid);
   const tags = useLive<TagRow>(user?.uid, tagsQuery);
   const notifications = useLive<Notification>(user?.uid, notificationsQuery);
+  const records = useLive<{ id: string }>(user?.uid, recordsQuery);
   const [revoking, setRevoking] = useState<string | null>(null);
   const [creatingQr, setCreatingQr] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -156,6 +158,17 @@ export function CitizenHome() {
         </section>
       </div>
 
+      <Link href="/citizen/records" className="mt-press flex items-center gap-4 rounded-[28px] bg-white p-5 hover:bg-white/80 sm:p-6">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-peach-pastel text-peach"><Icon name="shield" size={22} /></span>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-bold">Medical records</h2>
+          <p className="text-sm text-ink-muted">
+            {records === null ? "Loading…" : records.length === 0 ? "Add surgeries, reports and prescriptions for doctors." : `${records.length} record${records.length === 1 ? "" : "s"} · only verified doctors can see them`}
+          </p>
+        </div>
+        <Icon name="chevron" size={20} className="shrink-0 text-ink-muted" />
+      </Link>
+
       <section className="rounded-[28px] bg-white p-5 sm:p-6">
         <h2 className="font-bold">Recent activity</h2>
         {notifications && notifications.length > 0 ? (
@@ -171,6 +184,10 @@ export function CitizenHome() {
           <p className="mt-2 text-sm text-ink-muted">Nothing yet. When a doctor opens your record or someone scans your tag, it shows up here.</p>
         )}
       </section>
+
+      <p className="text-center text-sm text-ink-muted">
+        Are you a doctor? <Link href="/doctor" className="font-semibold text-lavender">Apply for doctor access →</Link>
+      </p>
     </div>
   );
 }

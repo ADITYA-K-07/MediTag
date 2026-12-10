@@ -26,3 +26,4 @@ export const db = () =>
     localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
     ignoreUndefinedProperties: true,
   }));
+

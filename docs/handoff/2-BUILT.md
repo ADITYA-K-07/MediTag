@@ -1,4 +1,4 @@
-# MediTag: what's built so far (state as of 4 Nov 2026)
+# MediTag: what's built so far (state as of 10 Dec 2026)
 
 > Handoff doc 2 of 3. Goal: `1-GOAL.md`. Next steps: `3-NEXT.md`.
 
@@ -58,7 +58,13 @@ PLAN.md, SETUP.md (free-tier account setup), README.md
 - **/e/[tagId]:** reads Firestore live (`await connection()`), and shows revoked, unknown or unavailable states with a Call 108 button.
 - **/login:** phone OTP with invisible reCAPTCHA. On first login it creates `users/{uid}` with role citizen. **Tested live by the user ✓.**
 - **/citizen dashboard:** profile strength ring, live tag list with **Revoke**, recent notifications.
-- **QR codes** (branch `feature/qr-codes`, spec in `docs/features/qr-codes.md`): **Create QR code** on the dashboard (max 1 QR-only code, separate from the 3 NFC tags), a **QR** button on every NFC tag, and `/citizen/tags/[tagId]/print` with a wallet card, car sticker (both in mm, browser print) and a lock-screen wallpaper PNG. The QR holds only `<PUBLIC_BASE_URL>/e/<tagId>?via=qr`; scans are logged `via: "qr"`. QR codes never give doctors access (no chip UID).
+- **Medical records** `/citizen/records`: timeline grouped by year, add entries (type, title, date, hospital, notes) with up to 5 PDF/photo files (Supabase signed upload), open files via 5-min links, delete own entries. Doctor notes appear in lavender.
+- **Access log** `/citizen/activity`: doctors with access now (name + hospital copied onto the grant), doctor views/notes (audit log), every tag/QR scan.
+- **Settings** `/citizen/settings`: download my data (JSON), delete my account (`POST /api/account/delete`, type DELETE; removes profile, records, files, tags, grants, login).
+- **Doctors** (log in with phone OTP like citizens): `/doctor/register` (council, reg. no., hospital, certificate upload to `doctorDocs/<uid>/`) → pending → admin approves → `/doctor` dashboard with **Tap a patient's tag** (Web NFC, Android Chrome) and recent patients → `/doctor/patients/[uid]` full profile, history, add note. All reads go through `/api/doctor/patients…` (server checks the 24 h grant, logs `record.viewed`).
+- **Admin** `/admin`: doctors waiting (view certificate, approve/reject with reason, revoke), audit log. First admin: `npm run make-admin -- <number>` (run by the user).
+- **Sessions:** logged out on browser close or after 30 idle min unless "Keep me logged in". (Clearing the Firestore offline cache on log out was tried and removed: deleting IndexedDB while another tab has it open blocks the next login.)
+- **QR codes** (merged, spec in `docs/features/qr-codes.md`): **Create QR code** on the dashboard (max 1 QR-only code, separate from the 3 NFC tags), a **QR** button on every NFC tag, and `/citizen/tags/[tagId]/print` with a wallet card, car sticker (both in mm, browser print) and a lock-screen wallpaper PNG. The QR holds only `<PUBLIC_BASE_URL>/e/<tagId>?via=qr`; scans are logged `via: "qr"`. QR codes never give doctors access (no chip UID).
 - **/citizen/profile editor:**
   - every field, each with an **On tag / Cloud only** switch
   - a live bystander preview and an 888-byte meter that matches the server exactly (pinned by a test)
@@ -76,12 +82,17 @@ PLAN.md, SETUP.md (free-tier account setup), README.md
 | `POST /api/tags/:id/revoke` | Deactivate the tag |
 | `POST /api/access {tagId,nfcUid,tappedAt}` | Doctor: 24 h grant (`accessGrants/{doctorUid}_{patientUid}`), audit, notify |
 | `POST /api/admin/doctors/:uid/review {approve,reason}` | Admin: set the doctor claims |
-| `POST /api/files/upload` / `download` | Supabase signed upload URL / 5-minute download link (owner or granted doctor) |
+| `POST /api/files/upload` / `download` | Supabase signed upload URL (`purpose: record | licence`) / 5-minute download link (owner, granted doctor, or admin for licences) |
+| `POST /api/doctor/patients` | Doctor: patients tapped in the last 24 h |
+| `POST /api/doctor/patients/:uid` | Doctor with active grant: full profile + history (logged) |
+| `POST /api/doctor/patients/:uid/notes {title,text}` | Doctor with active grant: add a note, patient notified |
+| `POST /api/account/delete {confirm:"DELETE"}` | Delete the caller's account and data |
 
 - **Firestore rules are deployed.** Collections: `users`, `users/{uid}/notifications`, `emergencyProfiles`, `medicalRecords/{uid}/entries`, `doctors`, `tags`, `tagSecrets` (server-only), `accessGrants`, `publicScans`, `auditLogs`.
 - **Supabase** round-trip tested: upload, a 60-second download link, the public URL is blocked, and `.txt` uploads are rejected.
 
 **Android app (branch `feature/app-tag-programming`, not merged)**
+- **Doctor mode:** verified doctors (claims) see **Doctor: open a patient** → tap tag → `POST /api/access` → patient screen (profile, history, add note).
 - **Scan screen** (bystander): offline verify, "Tag found" animation, emergency card with call and SMS buttons. A **"My tags"** button opens the account screens.
 - **Login:** Firebase phone OTP.
 - **Citizen home:**
