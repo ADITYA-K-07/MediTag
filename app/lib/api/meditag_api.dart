@@ -10,9 +10,12 @@ import '../tag/ntag216.dart';
 const apiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: 'https://meditag-lovat.vercel.app');
 
 class ApiException implements Exception {
-  ApiException(this.message, this.status);
+  ApiException(this.message, this.status, [this.reason]);
   final String message;
   final int status;
+
+  /// Machine-readable reason, e.g. "tag-mismatch" from POST /api/access.
+  final String? reason;
   @override
   String toString() => message;
 }
@@ -47,7 +50,7 @@ class MeditagApi {
     );
     final data = res.body.isEmpty ? <String, dynamic>{} : jsonDecode(res.body) as Map<String, dynamic>;
     if (res.statusCode >= 400) {
-      throw ApiException(data['error'] as String? ?? 'Something went wrong. Please try again.', res.statusCode);
+      throw ApiException(data['error'] as String? ?? 'Something went wrong. Please try again.', res.statusCode, data['reason'] as String?);
     }
     return data;
   }
@@ -57,4 +60,16 @@ class MeditagApi {
   Future<TagWritePlan> prepareRewrite(String tagId) async => TagWritePlan.fromJson(await _post('/api/tags/$tagId/rewrite'));
 
   Future<void> confirmWritten(String tagId, String nfcUid) => _post('/api/tags/$tagId/confirm', {'nfcUid': nfcUid});
+
+  /// Verified doctor: 24-hour access to a patient's record after tapping their tag. Returns the patient's uid.
+  Future<String> requestAccess(String tagId, String nfcUid) async {
+    final res = await _post('/api/access', {'tagId': tagId, 'nfcUid': nfcUid, 'tappedAt': DateTime.now().millisecondsSinceEpoch});
+    return res['patientUid'] as String;
+  }
+
+  /// Verified doctor with access: profile, history and when access ends (web/src/server/patients.ts).
+  Future<Map<String, dynamic>> patientRecord(String patientUid) => _post('/api/doctor/patients/$patientUid');
+
+  Future<void> addNote(String patientUid, String title, String text) =>
+      _post('/api/doctor/patients/$patientUid/notes', {'title': title, 'text': text});
 }

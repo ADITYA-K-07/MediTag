@@ -15,6 +15,11 @@
   - A drawn, tilted card illustration and subtle motion.
 - The user prefers short, plain explanations and wants the work verified, not assumed.
 
+## Status 10 Dec 2026
+
+A (records), B (doctor flow, phone-OTP login instead of email), C (admin) and most of D (access log, download, delete) are **built** on `feature/records-doctor-admin`. Tomorrow's hardware test and demo script: `docs/demo/TEST-PLAN.md`.
+Still open: app GPS for "Send my location" (the website's emergency page already sends GPS), rate limiting, reCAPTCHA Enterprise, release APK, README/SETUP refresh, Firebase web SDK advisories.
+
 ## Immediate (to finish what's in flight)
 
 1. **User:** add the debug SHA-1 and SHA-256 fingerprints (listed in `2-BUILT.md`) to the Firebase Android app `com.meditag.app`.
