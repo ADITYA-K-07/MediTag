@@ -31,6 +31,12 @@ function maskPhone(e164: string | null): string {
   return `+91 ••••• •${d.slice(-4)}`;
 }
 
+/** Where to go after logging in: ?next=/doctor etc. Only paths on this site. */
+function nextPath(): string {
+  const next = new URLSearchParams(window.location.search).get("next");
+  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/citizen";
+}
+
 /** Indian mobile numbers: 10 digits starting 6–9. */
 const toE164 = (digits: string) => `+91${digits}`;
 const validMobile = (digits: string) => /^[6-9]\d{9}$/.test(digits);
@@ -84,7 +90,7 @@ export function LoginFlow() {
       markActive();
       setLoggingIn(true);
       await confirmation!.confirm(code);
-      router.replace("/citizen");
+      router.replace(nextPath());
     } catch (err) {
       setLoggingIn(false);
       setError(message(err));
@@ -117,9 +123,9 @@ export function LoginFlow() {
             On this device as <b className="text-navy">{maskPhone(user.phoneNumber)}</b>.
           </p>
         </div>
-        <Link href="/citizen" className="mt-press flex h-14 items-center justify-center rounded-full bg-navy font-bold text-white hover:bg-[#262A45]">
-          Continue to my dashboard
-        </Link>
+        <button onClick={() => router.replace(nextPath())} className="mt-press flex h-14 items-center justify-center rounded-full bg-navy font-bold text-white hover:bg-[#262A45]">
+          Continue
+        </button>
         <button onClick={() => signOut()} className="mt-press h-14 rounded-full bg-white font-bold text-navy hover:bg-white/80">
           Log out and use another number
         </button>

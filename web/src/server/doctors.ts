@@ -23,14 +23,18 @@ export async function requestPatientAccess(user: DecodedIdToken, tagId: string, 
 
   const patientUid = tag!.ownerUid;
   const id = grantId(user.uid, patientUid);
+  const doctor = (await db().collection("doctors").doc(user.uid).get()).data();
+  // The doctor's name and hospital are copied onto the grant so the patient's access log can say who it was
+  // (patients can't read doctors/{uid}).
   await db().collection("accessGrants").doc(id).set({
     doctorUid: user.uid,
+    doctorName: doctor?.name ?? null,
+    doctorHospital: doctor?.hospital ?? null,
     patientUid,
     tagId,
     grantedAt: FieldValue.serverTimestamp(),
     expiresAt: Timestamp.fromMillis(decision.expiresAt),
   });
-  const doctor = (await db().collection("doctors").doc(user.uid).get()).data();
   await audit({ actorUid: user.uid, action: "access.granted", targetUid: patientUid, tagId, extra: { grantId: id } });
   await notify(patientUid, {
     kind: "record-viewed",
