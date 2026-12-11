@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api/meditag_api.dart';
 import '../profile/tag_budget.dart';
 import '../records/record_rules.dart';
+import '../tags/tag_info.dart';
 import 'services.dart';
 
 /// Turns on Firestore's offline cache, so the app shows saved data and accepts edits without a connection.
@@ -28,6 +29,7 @@ AppServices firestoreServices(String uid) {
     records: _FirestoreRecordsStore(uid, db.collection('medicalRecords/$uid/entries')),
     picker: _DevicePicker(),
     files: _ApiFileTransfer(api),
+    tags: _FirestoreTagsStore(db.collection('tags').where('ownerUid', isEqualTo: uid), api),
   );
 }
 
@@ -126,4 +128,21 @@ class _ApiFileTransfer implements FileTransfer {
     final url = await _api.downloadUrl(file.path);
     await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
   }
+}
+
+DateTime? _toDate(Object? v) => v is Timestamp ? v.toDate() : null;
+
+class _FirestoreTagsStore implements TagsStore {
+  _FirestoreTagsStore(this._query, this._api);
+  final Query<Map<String, dynamic>> _query;
+  final MeditagApi _api;
+
+  @override
+  Stream<List<TagInfo>> watch() => _query.snapshots().map((s) => [for (final d in s.docs) TagInfo.fromMap(d.id, d.data(), _toDate)]);
+
+  @override
+  Future<void> revoke(String tagId) => _api.revokeTag(tagId);
+
+  @override
+  Future<String> createQr() async => (await _api.createQr()).url;
 }

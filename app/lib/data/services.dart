@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import '../profile/tag_budget.dart';
 import '../records/record_rules.dart';
+import '../tags/tag_info.dart';
 
 /// emergencyProfiles/{uid}, the same document the website edits.
 abstract class ProfileStore {
@@ -53,6 +54,17 @@ abstract class FileTransfer {
   Future<void> open(FileRef file);
 }
 
+/// The citizen's tags. Changes go through the website API (the server owns tags).
+abstract class TagsStore {
+  Stream<List<TagInfo>> watch();
+
+  /// POST /api/tags/:id/revoke. Throws ApiException with the server's message.
+  Future<void> revoke(String tagId);
+
+  /// POST /api/tags/qr. Returns the link inside the QR. Throws ApiException (e.g. already one active QR).
+  Future<String> createQr();
+}
+
 /// Everything the signed-in citizen's screens use.
 class AppServices {
   AppServices({
@@ -63,6 +75,7 @@ class AppServices {
     required this.records,
     required this.picker,
     required this.files,
+    required this.tags,
   });
 
   final String uid;
@@ -74,4 +87,5 @@ class AppServices {
   final RecordsStore records;
   final AttachmentPicker picker;
   final FileTransfer files;
+  final TagsStore tags;
 }

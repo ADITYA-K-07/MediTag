@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:meditag/api/meditag_api.dart';
 import 'package:meditag/profile/tag_budget.dart';
 import 'package:meditag/records/record_rules.dart';
+import 'package:meditag/tags/tag_info.dart';
 
 class FakeProfileStore implements ProfileStore {
   FakeProfileStore([EmergencyProfile? initial]) : _current = initial;
@@ -96,11 +97,43 @@ class FakeFiles implements FileTransfer {
   Future<void> open(FileRef file) async => opened.add(file.path);
 }
 
+class FakeTagsStore implements TagsStore {
+  FakeTagsStore([List<TagInfo> initial = const []]) : tags = [...initial];
+  final List<TagInfo> tags;
+  final revoked = <String>[];
+  String? refuseQrWith;
+  final _controller = StreamController<List<TagInfo>>.broadcast();
+
+  @override
+  Stream<List<TagInfo>> watch() async* {
+    yield [...tags];
+    yield* _controller.stream;
+  }
+
+  @override
+  Future<void> revoke(String tagId) async {
+    revoked.add(tagId);
+    final i = tags.indexWhere((t) => t.id == tagId);
+    final t = tags[i];
+    tags[i] = TagInfo(id: t.id, label: t.label, kind: t.kind, status: 'revoked', createdAt: t.createdAt, revokedAt: DateTime(2026, 12, 11));
+    _controller.add([...tags]);
+  }
+
+  @override
+  Future<String> createQr() async {
+    if (refuseQrWith != null) throw ApiException(refuseQrWith!, 409);
+    tags.add(TagInfo(id: 'qrTagId000000001', label: 'QR code', kind: 'qr', status: 'active', createdAt: DateTime(2026, 12, 11)));
+    _controller.add([...tags]);
+    return 'https://meditag.app/e/qrTagId000000001?via=qr';
+  }
+}
+
 AppServices fakeServices({
   FakeProfileStore? profile,
   FakeRecordsStore? records,
   FakePicker? picker,
   FakeFiles? files,
+  FakeTagsStore? tags,
   Future<void> Function()? signOut,
 }) =>
     AppServices(
@@ -111,4 +144,5 @@ AppServices fakeServices({
       records: records ?? FakeRecordsStore(),
       picker: picker ?? FakePicker(),
       files: files ?? FakeFiles(),
+      tags: tags ?? FakeTagsStore(),
     );

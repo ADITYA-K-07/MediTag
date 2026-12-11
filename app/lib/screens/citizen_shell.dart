@@ -7,6 +7,7 @@ import '../theme/tokens.dart';
 import 'citizen_home.dart';
 import 'profile_tab.dart';
 import 'records_tab.dart';
+import 'tags_tab.dart';
 
 /// The signed-in citizen's app: Home · Profile · Records · Tags, with Settings and Log out in the top-right menu.
 class CitizenShell extends StatefulWidget {
@@ -32,7 +33,7 @@ class _CitizenShellState extends State<CitizenShell> {
         0 => widget.home,
         1 => ProfileTab(services: widget.services),
         2 => RecordsTab(services: widget.services),
-        _ => const _Placeholder('Your NFC tags and QR codes will show here.'),
+        _ => TagsTab(services: widget.services),
       };
 
   @override
