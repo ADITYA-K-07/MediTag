@@ -5,6 +5,7 @@ import '../data/firestore_services.dart';
 import '../data/services.dart';
 import '../theme/tokens.dart';
 import 'citizen_home.dart';
+import 'profile_tab.dart';
 
 /// The signed-in citizen's app: Home · Profile · Records · Tags, with Settings and Log out in the top-right menu.
 class CitizenShell extends StatefulWidget {
@@ -28,7 +29,7 @@ class _CitizenShellState extends State<CitizenShell> {
 
   Widget _body() => switch (_tab) {
         0 => widget.home,
-        1 => _ProfilePlaceholder(services: widget.services),
+        1 => ProfileTab(services: widget.services),
         2 => const _Placeholder('Your medical history will show here.'),
         _ => const _Placeholder('Your NFC tags and QR codes will show here.'),
       };
@@ -72,22 +73,6 @@ class _Placeholder extends StatelessWidget {
   final String text;
   @override
   Widget build(BuildContext context) => Center(child: Padding(padding: const EdgeInsets.all(32), child: Text(text, textAlign: TextAlign.center)));
-}
-
-/// Shows that the app can read emergencyProfiles/{uid}. Replaced by the profile editor.
-class _ProfilePlaceholder extends StatelessWidget {
-  const _ProfilePlaceholder({required this.services});
-  final AppServices services;
-
-  @override
-  Widget build(BuildContext context) => StreamBuilder<Map<String, dynamic>?>(
-        stream: services.profileDebug,
-        builder: (context, snap) => _Placeholder(snap.hasError
-            ? "Couldn't read your profile: ${snap.error}"
-            : !snap.hasData
-                ? 'Loading your profile…'
-                : 'Profile found for ${snap.data?['name'] ?? 'you'}. Editing arrives in the next update.'),
-      );
 }
 
 class _SettingsPlaceholder extends StatelessWidget {
