@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import '../profile/tag_budget.dart';
 import '../records/record_rules.dart';
+import '../settings/data_export.dart';
 import '../tags/tag_info.dart';
 
 /// emergencyProfiles/{uid}, the same document the website edits.
@@ -65,6 +66,15 @@ abstract class TagsStore {
   Future<String> createQr();
 }
 
+/// Settings: download my data and delete my account.
+abstract class AccountService {
+  /// Fetches everything held about the citizen (profile, records, tags, doctor access, scans, notifications).
+  Future<ExportRows> fetchExportRows();
+
+  /// POST /api/account/delete {confirm: "DELETE"}. Throws ApiException.
+  Future<void> deleteAccount();
+}
+
 /// Everything the signed-in citizen's screens use.
 class AppServices {
   AppServices({
@@ -76,6 +86,7 @@ class AppServices {
     required this.picker,
     required this.files,
     required this.tags,
+    required this.account,
   });
 
   final String uid;
@@ -88,4 +99,5 @@ class AppServices {
   final AttachmentPicker picker;
   final FileTransfer files;
   final TagsStore tags;
+  final AccountService account;
 }

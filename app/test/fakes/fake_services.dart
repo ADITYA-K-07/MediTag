@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:meditag/api/meditag_api.dart';
 import 'package:meditag/profile/tag_budget.dart';
 import 'package:meditag/records/record_rules.dart';
+import 'package:meditag/settings/data_export.dart';
 import 'package:meditag/tags/tag_info.dart';
 
 class FakeProfileStore implements ProfileStore {
@@ -128,12 +129,29 @@ class FakeTagsStore implements TagsStore {
   }
 }
 
+class FakeAccount implements AccountService {
+  FakeAccount([this.rows = const ExportRows(uid: 'u1')]);
+  final ExportRows rows;
+  int deletes = 0;
+  String? failDeleteWith;
+
+  @override
+  Future<ExportRows> fetchExportRows() async => rows;
+
+  @override
+  Future<void> deleteAccount() async {
+    if (failDeleteWith != null) throw ApiException(failDeleteWith!, 500);
+    deletes++;
+  }
+}
+
 AppServices fakeServices({
   FakeProfileStore? profile,
   FakeRecordsStore? records,
   FakePicker? picker,
   FakeFiles? files,
   FakeTagsStore? tags,
+  FakeAccount? account,
   Future<void> Function()? signOut,
 }) =>
     AppServices(
@@ -145,4 +163,5 @@ AppServices fakeServices({
       picker: picker ?? FakePicker(),
       files: files ?? FakeFiles(),
       tags: tags ?? FakeTagsStore(),
+      account: account ?? FakeAccount(),
     );

@@ -7,6 +7,7 @@ import '../theme/tokens.dart';
 import 'citizen_home.dart';
 import 'profile_tab.dart';
 import 'records_tab.dart';
+import 'settings_screen.dart';
 import 'tags_tab.dart';
 
 /// The signed-in citizen's app: Home · Profile · Records · Tags, with Settings and Log out in the top-right menu.
@@ -27,7 +28,7 @@ const _titles = ['Your MediTag', 'Emergency profile', 'Medical records', 'Your t
 class _CitizenShellState extends State<CitizenShell> {
   int _tab = 0;
 
-  void _openSettings() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => _SettingsPlaceholder(services: widget.services)));
+  void _openSettings() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SettingsScreen(services: widget.services)));
 
   Widget _body() => switch (_tab) {
         0 => widget.home,
@@ -68,19 +69,4 @@ class _CitizenShellState extends State<CitizenShell> {
           ],
         ),
       );
-}
-
-class _Placeholder extends StatelessWidget {
-  const _Placeholder(this.text);
-  final String text;
-  @override
-  Widget build(BuildContext context) => Center(child: Padding(padding: const EdgeInsets.all(32), child: Text(text, textAlign: TextAlign.center)));
-}
-
-class _SettingsPlaceholder extends StatelessWidget {
-  const _SettingsPlaceholder({required this.services});
-  final AppServices services;
-  @override
-  Widget build(BuildContext context) =>
-      Scaffold(appBar: AppBar(title: const Text('Settings')), body: const _Placeholder('Download my data and Delete my account will be here.'));
 }

@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api/meditag_api.dart';
 import '../profile/tag_budget.dart';
 import '../records/record_rules.dart';
+import '../settings/data_export.dart';
 import '../tags/tag_info.dart';
 import 'services.dart';
 
@@ -29,6 +30,7 @@ AppServices firestoreServices(String uid) {
     records: _FirestoreRecordsStore(uid, db.collection('medicalRecords/$uid/entries')),
     picker: _DevicePicker(),
     files: _ApiFileTransfer(api),
+    account: _FirestoreAccount(uid, db, api),
     tags: _FirestoreTagsStore(db.collection('tags').where('ownerUid', isEqualTo: uid), api),
   );
 }
@@ -145,4 +147,43 @@ class _FirestoreTagsStore implements TagsStore {
 
   @override
   Future<String> createQr() async => (await _api.createQr()).url;
+}
+
+/// Firestore Timestamps to DateTime, all the way down, so the export can write ISO dates.
+Object? _plain(Object? v) => switch (v) {
+      Timestamp t => t.toDate(),
+      Map<String, dynamic> m => {for (final e in m.entries) e.key: _plain(e.value)},
+      List<dynamic> l => [for (final x in l) _plain(x)],
+      _ => v,
+    };
+
+class _FirestoreAccount implements AccountService {
+  _FirestoreAccount(this._uid, this._db, this._api);
+  final String _uid;
+  final FirebaseFirestore _db;
+  final MeditagApi _api;
+
+  Future<List<Row>> _rows(Query<Map<String, dynamic>> q) async =>
+      [for (final d in (await q.get()).docs) {'id': d.id, ...(_plain(d.data()) as Map<String, Object?>)}];
+
+  Future<Map<String, Object?>?> _doc(String path) async {
+    final d = await _db.doc(path).get();
+    return d.exists ? _plain(d.data()) as Map<String, Object?> : null;
+  }
+
+  @override
+  Future<ExportRows> fetchExportRows() async => ExportRows(
+        uid: _uid,
+        phone: FirebaseAuth.instance.currentUser?.phoneNumber,
+        account: await _doc('users/$_uid'),
+        emergencyProfile: await _doc('emergencyProfiles/$_uid'),
+        medicalRecords: await _rows(_db.collection('medicalRecords/$_uid/entries')),
+        tags: await _rows(_db.collection('tags').where('ownerUid', isEqualTo: _uid)),
+        doctorAccess: await _rows(_db.collection('accessGrants').where('patientUid', isEqualTo: _uid)),
+        scans: await _rows(_db.collection('publicScans').where('ownerUid', isEqualTo: _uid)),
+        notifications: await _rows(_db.collection('users/$_uid/notifications')),
+      );
+
+  @override
+  Future<void> deleteAccount() => _api.deleteAccount();
 }
