@@ -6,6 +6,7 @@ import '../data/services.dart';
 import '../theme/tokens.dart';
 import 'citizen_home.dart';
 import 'profile_tab.dart';
+import 'records_tab.dart';
 
 /// The signed-in citizen's app: Home · Profile · Records · Tags, with Settings and Log out in the top-right menu.
 class CitizenShell extends StatefulWidget {
@@ -30,7 +31,7 @@ class _CitizenShellState extends State<CitizenShell> {
   Widget _body() => switch (_tab) {
         0 => widget.home,
         1 => ProfileTab(services: widget.services),
-        2 => const _Placeholder('Your medical history will show here.'),
+        2 => RecordsTab(services: widget.services),
         _ => const _Placeholder('Your NFC tags and QR codes will show here.'),
       };
 

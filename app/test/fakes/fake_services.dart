@@ -1,7 +1,11 @@
 import 'dart:async';
 
 import 'package:meditag/data/services.dart';
+import 'dart:typed_data';
+
+import 'package:meditag/api/meditag_api.dart';
 import 'package:meditag/profile/tag_budget.dart';
+import 'package:meditag/records/record_rules.dart';
 
 class FakeProfileStore implements ProfileStore {
   FakeProfileStore([EmergencyProfile? initial]) : _current = initial;
@@ -28,9 +32,83 @@ class FakeProfileStore implements ProfileStore {
   }
 }
 
-AppServices fakeServices({FakeProfileStore? profile, Future<void> Function()? signOut}) => AppServices(
+class FakeRecordsStore implements RecordsStore {
+  FakeRecordsStore([List<MedicalEntry> initial = const []]) : entries = [...initial];
+  final List<MedicalEntry> entries;
+  final added = <MedicalEntry>[];
+  final deleted = <String>[];
+  final _controller = StreamController<List<MedicalEntry>>.broadcast();
+
+  @override
+  Stream<List<MedicalEntry>> watch() async* {
+    yield [...entries];
+    yield* _controller.stream;
+  }
+
+  void _emit() => _controller.add([...entries]);
+
+  @override
+  Future<void> add(MedicalEntry entry) async {
+    added.add(entry);
+    entries.add(entry);
+    _emit();
+  }
+
+  @override
+  Future<void> delete(String entryId) async {
+    deleted.add(entryId);
+    entries.removeWhere((e) => e.id == entryId);
+    _emit();
+  }
+}
+
+PickedAttachment fakeFile(String name, {int size = 1000}) => PickedAttachment(name: name, size: size, read: () async => Uint8List(0));
+
+class FakePicker implements AttachmentPicker {
+  List<PickedAttachment> next = [];
+  Future<List<PickedAttachment>> _take() async {
+    final n = next;
+    next = [];
+    return n;
+  }
+
+  @override
+  Future<List<PickedAttachment>> camera() => _take();
+  @override
+  Future<List<PickedAttachment>> gallery() => _take();
+  @override
+  Future<List<PickedAttachment>> pdf() => _take();
+}
+
+class FakeFiles implements FileTransfer {
+  final uploaded = <String>[];
+  final opened = <String>[];
+  bool storageDown = false;
+
+  @override
+  Future<FileRef> upload(PickedAttachment file) async {
+    if (storageDown) throw ApiException('File storage is unavailable right now. Try again in a few minutes.', 503);
+    uploaded.add(file.name);
+    return FileRef(path: 'u1/id-${file.name}', name: file.name, type: file.type!, size: file.size);
+  }
+
+  @override
+  Future<void> open(FileRef file) async => opened.add(file.path);
+}
+
+AppServices fakeServices({
+  FakeProfileStore? profile,
+  FakeRecordsStore? records,
+  FakePicker? picker,
+  FakeFiles? files,
+  Future<void> Function()? signOut,
+}) =>
+    AppServices(
       uid: 'u1',
       baseUrl: 'https://meditag.app',
       signOut: signOut ?? () async {},
       profile: profile ?? FakeProfileStore(),
+      records: records ?? FakeRecordsStore(),
+      picker: picker ?? FakePicker(),
+      files: files ?? FakeFiles(),
     );
