@@ -4,7 +4,7 @@ import 'package:meditag/records/record_rules.dart';
 import 'package:meditag/screens/records_tab.dart';
 import 'package:meditag/theme/theme.dart';
 
-import 'fakes/fake_services.dart';
+import 'package:meditag/dev/fake_services.dart';
 
 const _mine = MedicalEntry(id: 'e1', type: 'surgery', title: 'Appendix removed', date: '2024-03-02', hospital: 'AIIMS', authorId: 'u1',
     fileRefs: [FileRef(path: 'u1/a-discharge.pdf', name: 'discharge.pdf', type: 'application/pdf', size: 2048)]);

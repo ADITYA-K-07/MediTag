@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:meditag/screens/profile_tab.dart';
 import 'package:meditag/theme/theme.dart';
 
-import 'fakes/fake_services.dart';
+import 'package:meditag/dev/fake_services.dart';
 import 'tag_budget_test.dart' show rahul;
 
 int meterBytes(WidgetTester tester) {

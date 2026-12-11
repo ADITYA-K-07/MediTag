@@ -67,6 +67,7 @@ class _ProfileTabState extends State<ProfileTab> {
       setState(() {
         _draft = null;
         _formVersion++;
+        _saving = false;
       });
       if (!mounted) return;
       final update = await showDialog<bool>(

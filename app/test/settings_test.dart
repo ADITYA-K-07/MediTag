@@ -6,7 +6,7 @@ import 'package:meditag/screens/settings_screen.dart';
 import 'package:meditag/settings/data_export.dart';
 import 'package:meditag/theme/theme.dart';
 
-import 'fakes/fake_services.dart';
+import 'package:meditag/dev/fake_services.dart';
 
 final _rows = ExportRows(
   uid: 'u1',

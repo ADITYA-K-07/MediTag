@@ -4,7 +4,7 @@ import 'package:meditag/profile/tag_budget.dart';
 import 'package:meditag/screens/citizen_shell.dart';
 import 'package:meditag/theme/theme.dart';
 
-import 'fakes/fake_services.dart';
+import 'package:meditag/dev/fake_services.dart';
 
 void main() {
   testWidgets('bottom bar switches tabs; menu has Settings and Log out', (tester) async {

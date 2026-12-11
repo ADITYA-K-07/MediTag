@@ -1,3 +1,4 @@
+// In-memory fakes of the citizen services: used by the widget tests and the UI preview (lib/dev/ui_preview.dart). Not used by the app.
 import 'dart:async';
 
 import 'package:meditag/data/services.dart';

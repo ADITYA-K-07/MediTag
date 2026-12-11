@@ -5,7 +5,7 @@ import 'package:meditag/tags/tag_info.dart';
 import 'package:meditag/theme/theme.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
-import 'fakes/fake_services.dart';
+import 'package:meditag/dev/fake_services.dart';
 
 final _wallet = TagInfo(id: 'k8Fq2xLm9Pz4Rt7W', label: 'Wallet card', status: 'active', createdAt: DateTime(2026, 11, 1), writtenAt: DateTime(2026, 11, 1));
 final _car = TagInfo(id: 'car0000000000000', label: 'Car', status: 'revoked', createdAt: DateTime(2026, 10, 1), revokedAt: DateTime(2026, 10, 5));
