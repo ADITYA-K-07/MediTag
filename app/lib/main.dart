@@ -2,6 +2,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import 'config.dart';
+import 'data/firestore_services.dart';
 import 'firebase_options.dart';
 import 'screens/citizen_home.dart';
 import 'screens/scan_screen.dart';
@@ -10,6 +11,7 @@ import 'theme/theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  configureFirestore();
   final config = await AppConfig.load();
   runApp(MediTagApp(config: config));
 }
