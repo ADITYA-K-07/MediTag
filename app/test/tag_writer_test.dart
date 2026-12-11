@@ -20,12 +20,13 @@ Uint8List sampleBytes() => meditagTagBytes(
 
 /// An NTAG216 in memory: 231 pages, GET_VERSION, READ (4 pages), WRITE, PWD_AUTH and AUTH0 write protection.
 class FakeNtag216 implements NfcATransport {
-  FakeNtag216({this.storageByte = 0x13, List<int> cc = const [0xE1, 0x10, 0x6D, 0x00], this.nakThrows = false}) {
+  FakeNtag216({this.storageByte = 0x13, this.vendorByte = 0x04, List<int> cc = const [0xE1, 0x10, 0x6D, 0x00], this.nakThrows = false}) {
     pages[3] = [...cc];
     pages[0xE3] = [0x04, 0x00, 0x00, 0xFF]; // AUTH0 = 0xFF: no protection
     pages[0xE5] = [0xFF, 0xFF, 0xFF, 0xFF];
   }
   final int storageByte;
+  final int vendorByte;
   /// Many Android phones report a NAK as a failed transceive instead of returning it.
   final bool nakThrows;
   final pages = List.generate(0xE7, (_) => [0, 0, 0, 0]);
@@ -37,7 +38,7 @@ class FakeNtag216 implements NfcATransport {
   Future<Uint8List> transceive(Uint8List c) async {
     switch (c[0]) {
       case 0x60:
-        return Uint8List.fromList([0x00, 0x04, 0x04, 0x02, 0x01, 0x00, storageByte, 0x03]);
+        return Uint8List.fromList([0x00, vendorByte, 0x04, 0x02, 0x01, 0x00, storageByte, 0x03]);
       case 0x30:
         return Uint8List.fromList([for (var p = c[1]; p < c[1] + 4; p++) ...pages[p % pages.length]]);
       case 0xA2:
@@ -160,8 +161,17 @@ void main() {
       expect(tag.pages[4], [0, 0, 0, 0], reason: 'nothing written');
     });
 
-    test('refuses smaller tags such as NTAG213', () async {
-      await expectLater(programNewTag(Ntag216(FakeNtag216(storageByte: 0x0F)), sampleBytes(), password), throwsA(isA<TagException>()));
+    test('refuses smaller tags such as NTAG213 and says which', () async {
+      await expectLater(
+        programNewTag(Ntag216(FakeNtag216(storageByte: 0x0F)), sampleBytes(), password),
+        throwsA(isA<TagException>().having((e) => e.message, 'message', contains('NTAG213'))),
+      );
+    });
+
+    test('accepts an NTAG216-compatible chip from another maker', () async {
+      final tag = FakeNtag216(vendorByte: 0x53);
+      await programNewTag(Ntag216(tag), sampleBytes(), password);
+      expect(tag.auth0, firstUserPage, reason: 'written and locked');
     });
   });
 }

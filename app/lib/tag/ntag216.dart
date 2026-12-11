@@ -69,9 +69,17 @@ class Ntag216 {
   Future<void> checkIsNtag216() async {
     final v = await _io.transceive(Uint8List.fromList([_cmdGetVersion]));
     // GET_VERSION: [header, vendor 0x04 = NXP, product 0x04 = NTAG, subtype, major, minor, storage 0x13 = NTAG216, protocol]
-    final isNtag216 = v.length >= 8 && v[1] == 0x04 && v[2] == 0x04 && v[6] == 0x13;
-    if (!isNtag216) throw TagException('This is not an NTAG216 tag. MediTag needs NTAG216 (888 bytes).');
+    // The vendor byte is not checked: "NTAG216-compatible" chips from other makers report their own vendor
+    // but have the same 888-byte layout and commands. Size (storage byte) is what matters.
+    if (v.length >= 8 && v[2] == 0x04 && v[6] == 0x13) return;
+    final bytes = v.map((b) => b.toRadixString(16).padLeft(2, '0').toUpperCase()).join(' ');
+    final size = v.length >= 8 ? _knownSizes[v[6]] : null;
+    throw TagException(size != null
+        ? 'This tag is an $size. MediTag needs NTAG216 (888 bytes). [$bytes]'
+        : 'This is not an NTAG216 tag. MediTag needs NTAG216 (888 bytes). [$bytes]');
   }
+
+  static const _knownSizes = {0x0F: 'NTAG213 (144 bytes)', 0x11: 'NTAG215 (504 bytes)'};
 
   /// True when the tag already has a write password (it's someone's MediTag, or another locked tag).
   Future<bool> isLocked() async => (await _read(_cfg0Page))[3] != _authDisabled;
