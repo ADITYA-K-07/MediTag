@@ -38,17 +38,31 @@ class TagWritePlan {
   final TagPassword password;
 }
 
+const offlineMessage = "You're offline or the server can't be reached. Check your connection and try again.";
+
 /// Calls the website's /api routes with the signed-in user's Firebase ID token.
 class MeditagApi {
   Future<Map<String, dynamic>> _post(String path, [Map<String, Object?> body = const {}]) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) throw ApiException('Please log in.', 401);
-    final res = await http.post(
-      Uri.parse('$apiBaseUrl$path'),
-      headers: {'content-type': 'application/json', 'authorization': 'Bearer ${await user.getIdToken()}'},
-      body: jsonEncode(body),
-    );
-    final data = res.body.isEmpty ? <String, dynamic>{} : jsonDecode(res.body) as Map<String, dynamic>;
+    final http.Response res;
+    try {
+      res = await http.post(
+        Uri.parse('$apiBaseUrl$path'),
+        headers: {'content-type': 'application/json', 'authorization': 'Bearer ${await user.getIdToken()}'},
+        body: jsonEncode(body),
+      );
+    } on FirebaseAuthException {
+      throw ApiException(offlineMessage, 0);
+    } on http.ClientException {
+      throw ApiException(offlineMessage, 0);
+    }
+    Map<String, dynamic> data;
+    try {
+      data = res.body.isEmpty ? <String, dynamic>{} : jsonDecode(res.body) as Map<String, dynamic>;
+    } on FormatException {
+      data = {'error': "MediTag's server can't be reached right now. Try again in a minute."};
+    }
     if (res.statusCode >= 400) {
       throw ApiException(data['error'] as String? ?? 'Something went wrong. Please try again.', res.statusCode, data['reason'] as String?);
     }
@@ -72,4 +86,24 @@ class MeditagApi {
 
   Future<void> addNote(String patientUid, String title, String text) =>
       _post('/api/doctor/patients/$patientUid/notes', {'title': title, 'text': text});
+
+  /// One-off signed URL to upload a record attachment into the caller's own folder (503 when storage is down).
+  Future<({String path, String signedUrl})> uploadUrl(String fileName, String contentType, int size) async {
+    final res = await _post('/api/files/upload', {'fileName': fileName, 'contentType': contentType, 'size': size, 'purpose': 'record'});
+    return (path: res['path'] as String, signedUrl: res['signedUrl'] as String);
+  }
+
+  /// A 5-minute link to open a stored file.
+  Future<String> downloadUrl(String path) async => (await _post('/api/files/download', {'path': path}))['url'] as String;
+
+  Future<void> revokeTag(String tagId) => _post('/api/tags/$tagId/revoke');
+
+  /// A QR-only code (max 1 active). Returns its id and the link inside the QR.
+  Future<({String tagId, String url})> createQr([String label = 'QR code']) async {
+    final res = await _post('/api/tags/qr', {'label': label});
+    return (tagId: res['tagId'] as String, url: res['url'] as String);
+  }
+
+  /// DPDP right to erasure: deletes the profile, records, files, tags and the login.
+  Future<void> deleteAccount() => _post('/api/account/delete', {'confirm': 'DELETE'});
 }

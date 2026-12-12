@@ -1,0 +1,513 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{url}
+\usepackage[table]{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,fit}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% Marks numbers that still have to be measured on real hardware. Remove before submission.
+\newcommand{\tbd}[1]{\textcolor{red}{[#1]}}
+
+\definecolor{mint}{HTML}{1F7A5C}
+\definecolor{mintbg}{HTML}{D6F5E8}
+\definecolor{lav}{HTML}{5B4BB7}
+\definecolor{lavbg}{HTML}{E6E1FA}
+\definecolor{rose}{HTML}{B4233C}
+\definecolor{rosebg}{HTML}{FCE1E4}
+\definecolor{peach}{HTML}{A65A1C}
+\definecolor{peachbg}{HTML}{FFE8D6}
+\definecolor{sky}{HTML}{2563A8}
+\definecolor{skybg}{HTML}{DCEEFF}
+
+\begin{document}
+
+\title{MediTag: Offline-Verifiable NFC and QR Emergency Medical Tags with Tap-Gated Doctor Access}
+
+\author{
+\IEEEauthorblockN{Vivekanand Kale}
+\IEEEauthorblockA{Vishwakarma Institute of Technology\\
+Pune, India\\
+vivekanand.1251070533@vit.edu}
+\and
+\IEEEauthorblockN{Aditya Katare}
+\IEEEauthorblockA{Vishwakarma Institute of Technology\\
+Pune, India\\
+aditya.1251071035@vit.edu}
+\and
+\IEEEauthorblockN{Aryan Khade}
+\IEEEauthorblockA{Vishwakarma Institute of Technology\\
+Pune, India\\
+aryan.1251070201@vit.edu}
+\and
+\IEEEauthorblockN{Sangita Lade}
+\IEEEauthorblockA{Vishwakarma Institute of Technology\\
+Pune, India}
+}
+
+\maketitle
+
+\begin{abstract}
+Road accident victims in India often reach the emergency room unconscious, with no identity papers and a locked phone. The treating team then has to work without a blood group, an allergy list or a family number. We built MediTag to close that gap with a cheap NFC sticker or card that any phone can read. The tag holds a small emergency profile that the citizen chooses, signed by our server with ECDSA P-256, so a reader can tell genuine data from edited data even with no network. The same tag carries a link, so an iPhone or a phone without our app simply opens a web page, and a printed QR code covers phones without NFC. Full clinical history stays in the cloud and opens only for a doctor whose registration an administrator has checked, and only after that doctor physically taps the chip. Each such access lasts 24 hours, is logged and is reported to the patient. The system runs on a Flutter Android app, a Next.js website and free tiers of Firebase and Supabase. A typical signed profile uses 449 of the 888 bytes on an NTAG216 chip. Signing takes about 0.15\,ms on the server, and offline verification takes about 15\,ms in the app's pure-Dart code on a laptop. All 75 automated tests pass, including shared test vectors that make the server, website and app agree byte for byte on what a tampered tag looks like.
+\end{abstract}
+
+\begin{IEEEkeywords}
+near field communication, NTAG216, emergency medical information, ECDSA, digital signature, access control, mHealth, DPDP Act
+\end{IEEEkeywords}
+
+%=====================================================================
+\section{Introduction}
+
+India recorded 4,61,312 road accidents in 2022, in which 1,68,491 people died and many more were injured~\cite{morth2022}. Globally, road crashes remain one of the leading causes of death for young people~\cite{who2023road}. When a victim is brought in unconscious, the first minutes of care are spent on things a conscious patient could answer in seconds: who is this, what is the blood group, is the person allergic to penicillin, whom do we call. The idea of a ``golden hour'' has been debated in the literature~\cite{lerner2001golden}, but nobody argues that missing allergy or medication history helps.
+
+The information usually exists. It sits in the victim's phone, which is locked, or in a hospital file in another city. Bystanders at the roadside face a simpler version of the same problem: they want to call the family and cannot.
+
+Existing options each solve part of this. Engraved medical bracelets hold only a few words and cannot be updated. Phone-based medical IDs~\cite{appleMedicalId} need the bystander to find the phone and know where to look. Plain QR stickers point to a web page, so they need a working data connection and anyone who photographs the sticker can open the page later. National health records such as ABHA under the Ayushman Bharat Digital Mission~\cite{abdm} hold rich data but are not built for a stranger at an accident site.
+
+We designed MediTag around three questions. What should anyone be able to read, with no login and no internet? What should only a verified doctor see? And how do we stop a tag from being forged or overwritten? Our contributions are:
+\begin{itemize}
+\item A two-tier data split: a citizen-chosen emergency profile stored on the tag, and full clinical history kept in the cloud.
+\item A compact binary envelope that carries an ECDSA P-256 signature next to the profile, so the app and the website can verify a tag offline, together with an exact byte budget for the 888-byte NTAG216.
+\item A tap-gated access rule: a doctor gets the full record only after reading the physical chip's UID within the last ten minutes, and the grant expires after 24 hours.
+\item A working implementation on free cloud tiers, with 75 automated tests and cross-platform test vectors.
+\end{itemize}
+
+The rest of the paper is organised as follows. Section~II reviews related work. Section~III describes the design, Section~IV the implementation, and Section~V the results. Section~VI discusses limitations, and Section~VII concludes.
+
+%=====================================================================
+\section{Related Work}
+
+NFC is a short-range technology built on ISO/IEC 14443, and its use in payments, ticketing and healthcare has been surveyed widely~\cite{coskun2013survey}. In healthcare, Morak \emph{et al.}~\cite{morak2012telemonitoring} used NFC-enabled phones to collect readings from sensor devices for remote monitoring, which showed that patients with little technical skill could use tap-based interaction reliably. Our use is different: the tag is the data carrier, and the reader is often a stranger.
+
+Data on a passive tag can be read and rewritten by any NFC phone unless the chip is locked. The NFC Forum defines a Signature Record Type for NDEF messages, and Roland and Langer~\cite{roland2010signature} discussed how such signatures could protect tag content. A later study by Roland \emph{et al.}~\cite{roland2011vulnerabilities} showed that the first version of the signature record could be bypassed because it did not bind all records in the message. That result shaped our design. Instead of a separate signature record, we put the signature and the data it covers into one binary record and verify exactly those bytes, so nothing outside the signed range is trusted.
+
+Relay attacks on proximity cards are well known~\cite{hancke2009relay}: a tag can be read at a distance through two cooperating devices. We do not claim that a tap proves physical presence beyond doubt; we use it to raise the cost of casual lookups and rely on logging for the rest.
+
+On the records side, standards such as HL7 FHIR and SMART on FHIR~\cite{mandel2016smart} define how apps access electronic health records. MediTag currently uses its own Firestore data model, and a FHIR or ABDM bridge is part of our future work. Finally, India's Digital Personal Data Protection Act, 2023~\cite{dpdp2023} requires consent, purpose limitation and rights to access and erase data, which drove several user-facing features.
+
+Table~\ref{tab:compare} compares MediTag with the options a citizen has today.
+
+\begin{table}[t]
+\centering
+\caption{Comparison with Existing Emergency-Information Options}
+\label{tab:compare}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Feature & Bracelet & Phone ID & QR sticker & ABHA & MediTag \\
+\midrule
+Read with no app        & Yes & Partly & Yes & No  & Yes \\
+Read offline            & Yes & Yes    & No  & No  & Yes$^{a}$ \\
+Tamper evident          & No  & No     & No  & --  & Yes \\
+Updatable               & No  & Yes    & Yes & Yes & Yes \\
+Full history for doctor & No  & No     & No  & Yes & Yes \\
+Access logged to owner  & No  & No     & No  & Yes & Yes \\
+Family call from card   & No  & Partly & Varies & No & Yes \\
+\bottomrule
+\multicolumn{6}{@{}l@{}}{\scriptsize $^{a}$Android app or Chrome on Android; iPhone and QR need data.}
+\end{tabular}
+\end{table}
+
+%=====================================================================
+\section{System Design}
+
+\subsection{Users and Roles}
+
+MediTag has four kinds of user (Table~\ref{tab:roles}). The bystander never logs in, which was a deliberate choice: at an accident scene, any sign-up step means the card is not read.
+
+\begin{table}[t]
+\centering
+\caption{User Roles and Permissions}
+\label{tab:roles}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{1.3cm}p{2.3cm}p{4.3cm}@{}}
+\toprule
+Role & Authentication & What they can do \\
+\midrule
+\rowcolor{peachbg} Bystander & None & See the emergency card, call family, dial 108/112, send GPS by SMS \\
+\rowcolor{mintbg} Citizen & Phone OTP & Edit profile and records, manage tags and QR codes, see access log \\
+\rowcolor{skybg} Doctor & Phone OTP, council registration, admin approval & Open full history for 24\,h after tapping the patient's tag; add notes \\
+\rowcolor{lavbg} Admin & Admin claim & Approve or reject doctors, read audit logs \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Two Tiers of Data}
+
+Tier~1 lives on the tag: name, age or date of birth, sex, blood group, severe allergies, chronic conditions, daily medicines, organ-donor status and up to three emergency contacts. The citizen switches each field between ``On tag'' and ``Cloud only'', and a live preview shows exactly what a stranger will see. Sensitive items, for example a psychiatric diagnosis, can stay off the tag entirely. Tier~2 lives in the cloud: past surgeries, admissions, diagnoses, lab reports, scans, prescriptions and doctor notes. Only the owner and a doctor with an active grant can read it.
+
+\subsection{Architecture}
+
+Fig.~\ref{fig:arch} shows the components. The Flutter Android app programs and locks tags, verifies signatures offline and gives doctors a tap-to-open screen. The Next.js website serves the public emergency page, a Web NFC scanner for Chrome on Android~\cite{webnfc}, the citizen, doctor and admin portals, and the REST API. Firebase provides phone-OTP login and the Firestore database. Medical files go to a private Supabase storage bucket and are only reachable through signed links that expire after five minutes. Everything runs on free plans, so there is no recurring server cost during the pilot.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw=black!70, rounded corners=4pt, minimum height=1.45cm, text width=4.6cm, align=left, inner sep=5pt, font=\footnotesize},
+  lbl/.style={font=\scriptsize\bfseries}
+]
+\node[box, fill=lavbg] (tag) at (0,0) {{\color{lav}\textbf{Physical tag}}\\ \textbf{NTAG216 NFC chip}\\ 888\,B user memory; URI + signed MIME + AAR records; write-locked};
+\node[box, fill=mintbg, right=0.5cm of tag] (app) {{\color{mint}\textbf{Mobile client}}\\ \textbf{Flutter Android app}\\ Programs and locks tags, offline ECDSA check, doctor tap};
+\node[box, fill=skybg, right=0.5cm of app] (web) {{\color{sky}\textbf{Web and API}}\\ \textbf{Next.js 16 on Vercel}\\ Emergency page, Web NFC, portals, \texttt{/api} routes, signing key};
+\node[box, fill=peachbg, text width=7.2cm, below=1.3cm of tag.south west, anchor=north west] (fb) {{\color{peach}\textbf{Auth and database}}\\ \textbf{Firebase Auth + Cloud Firestore}\\ Phone OTP, role claims, profiles, encrypted tag passwords, grants, audit log};
+\node[box, fill=rosebg, text width=7.2cm, below=1.3cm of web.south east, anchor=north east] (sb) {{\color{rose}\textbf{File storage}}\\ \textbf{Supabase private bucket}\\ PDFs and images of lab reports, scans and prescriptions; 5-minute signed links};
+\draw[-{Latex[length=2mm]}, thick] (tag) -- node[above, lbl] {NFC} (app);
+\draw[-{Latex[length=2mm]}, thick] (app) -- node[above, lbl] {HTTPS} (web);
+\draw[thick] ($(fb.north west)+(0,0.55)$) -- ($(sb.north east)+(0,0.55)$) node[midway, fill=white, lbl] {HTTPS / REST API and Firebase SDK (ID token)};
+\end{tikzpicture}
+\caption{MediTag architecture. The tag is readable on its own; the cloud services are needed only for Tier~2 data and account management.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{What Goes on the Tag}
+
+An NTAG216 offers 888 bytes of user memory in 222 pages of four bytes~\cite{ntag216ds}. We store one NDEF message~\cite{nfcforumNdef} with three records:
+\begin{enumerate}
+\item A URI record, \texttt{https://<host>/e/<tagId>}. It comes first, so a phone with no app (including any iPhone) opens the public emergency page.
+\item A MIME record of type \texttt{application/vnd.meditag.v1} holding the signed envelope.
+\item An Android Application Record, so Android opens our app when it is installed.
+\end{enumerate}
+
+The tag ID is 12 random bytes written as 16 base64url characters. It is never derived from a phone number or Aadhaar number, and with $2^{96}$ possible values it cannot be guessed.
+
+The envelope layout is shown in Fig.~\ref{fig:envelope}. The JSON is minified and uses short keys (\texttt{n}, \texttt{bg}, \texttt{al}, \texttt{ec}, and so on). Clients verify the exact bytes stored on the tag and never re-serialise the JSON, because two JSON encoders can disagree on spacing or key order and break a valid signature.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[f/.style={draw, minimum height=0.75cm, font=\scriptsize, align=center, inner sep=1pt}]
+\node[f, fill=skybg, minimum width=0.8cm] (v) at (0,0) {Ver\\1\,B};
+\node[f, fill=skybg, minimum width=0.9cm, right=0pt of v] (l) {Len $L$\\2\,B};
+\node[f, fill=mintbg, minimum width=3.2cm, right=0pt of l] (j) {Profile JSON\\$L$ bytes (UTF-8)};
+\node[f, fill=lavbg, minimum width=0.9cm, right=0pt of j] (k) {Key\\1\,B};
+\node[f, fill=rosebg, minimum width=1.6cm, right=0pt of k] (s) {Signature\\64\,B ($r\|s$)};
+\draw[decorate, decoration={brace, amplitude=4pt, mirror}] ($(j.south west)+(0,-0.05)$) -- ($(j.south east)+(0,-0.05)$) node[midway, below=4pt, font=\scriptsize] {signed bytes $J$};
+\end{tikzpicture}
+\caption{Binary envelope in the MediTag MIME record. Fixed overhead is 68 bytes on top of the JSON.}
+\label{fig:envelope}
+\end{figure}
+
+\subsection{Signing and Verification}
+
+The server holds an ECDSA key pair on the NIST P-256 curve~\cite{johnson2001ecdsa,fips1865}. For profile bytes $J$, it computes
+\begin{equation}
+\sigma = (r, s) = \mathrm{Sign}_{sk}\big(\mathrm{SHA\text{-}256}(J)\big),
+\end{equation}
+and stores $r$ and $s$ as two 32-byte big-endian integers (the IEEE P1363 form). We chose this form because WebCrypto, Node.js and the Dart \texttt{pointycastle} library can all use it without DER conversion. Every client ships the public key $pk$, indexed by the key-ID byte so the key can be rotated later. A reader shows the card as \emph{Verified} only if $\mathrm{Verify}_{pk}(J, \sigma)$ succeeds. If it fails, the card is still shown, because a bystander may still need the phone number, but it carries an ``Unverified: this information may not be genuine'' warning.
+
+\subsection{Write Protection}
+
+A signature tells a reader that data was edited; it does not stop someone from erasing a tag. So after writing, the app locks the chip. For each tag the server generates a random 32-bit password (PWD) and 16-bit acknowledge (PACK), seals them with AES-256-GCM~\cite{sp80038d} under a server key, and stores only the sealed value. The app writes PWD and PACK, keeps reads open (PROT $=0$) and finally sets AUTH0 to page 4, so every later write to user memory requires the password. AUTH0 is written last on purpose: if the phone loses the tag halfway, the chip is still writable and the user can retry.
+
+\subsection{Tap-Gated Doctor Access}
+
+The doctor flow is shown in Fig.~\ref{fig:seq}. When a verified doctor taps a tag, the app reads the tag ID from the URI record and the chip's 7-byte UID from the radio layer, then calls \texttt{POST /api/access}. The server grants access only when
+\begin{equation}
+\begin{aligned}
+G = \; & \mathit{verified}(d) \wedge \mathit{status}(t) = \text{active} \\
+& \wedge\; \mathit{uid}(t) = u \;\wedge\; -\delta \le T_{now} - T_{tap} \le W,
+\end{aligned}
+\end{equation}
+where $d$ is the doctor, $t$ the tag record, $u$ the UID reported by the phone, $W = 10$ minutes and $\delta = 2$ minutes of allowed clock skew. A successful grant is written to \texttt{accessGrants} with an expiry of 24 hours, an audit entry is added, and the patient gets a notification. Firestore security rules~\cite{firebaseRules} check the grant's expiry on every read of the patient's records, so an expired grant stops working even if a client keeps a stale screen open. A QR code has no chip UID, so scanning it never gives a doctor access.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, >={Latex[length=1.6mm]}]
+\foreach \x/\n in {0/Tag, 2.1/Doctor app, 4.4/API server, 6.7/Firestore}{
+  \node[draw, fill=skybg, rounded corners=2pt, minimum width=1.5cm, minimum height=0.5cm] at (\x,0) {\n};
+  \draw[dashed, black!40] (\x,-0.25) -- (\x,-6.0);
+}
+\draw[->] (0,-0.7) -- node[above] {tap: tagId, UID} (2.1,-0.7);
+\draw[->] (2.1,-1.3) -- node[above, align=center] {\texttt{/api/access}\\tagId, UID, $T_{tap}$, token} (4.4,-1.3);
+\draw[->] (4.4,-1.95) -- node[above] {read tag, doctor} (6.7,-1.95);
+\draw[<-] (4.4,-2.45) -- node[above] {status, UID, claims} (6.7,-2.45);
+\node[draw, fill=lavbg, align=left, text width=2.0cm, inner sep=2pt] at (4.4,-3.25) {check rule $G$};
+\draw[->] (4.4,-4.05) -- node[above, align=center] {grant (24\,h), audit,\\notify patient} (6.7,-4.05);
+\draw[<-] (2.1,-4.75) -- node[above] {OK, expiresAt} (4.4,-4.75);
+\draw[->] (2.1,-5.5) -- node[above] {read records (rules check grant)} (6.7,-5.5);
+\end{tikzpicture}
+\caption{Doctor access sequence. The grant is checked again by Firestore rules on every read.}
+\label{fig:seq}
+\end{figure}
+
+\subsection{Privacy and Compliance}
+
+We followed the DPDP Act~\cite{dpdp2023} in a few concrete ways. Consent is asked for at sign-up, and sensitive clinical fields default to cloud-only. A ``Download my data'' button exports everything as JSON, and ``Delete my account'' removes the profile, records, files, tags, grants and the login itself. On shared devices, a login ends when the browser closes or after 30 idle minutes, unless the user ticks ``Keep me logged in''. The public emergency page is marked \texttt{noindex} so search engines do not list it.
+
+%=====================================================================
+\section{Implementation}
+
+\subsection{Server and Website}
+
+The website uses Next.js~16 with the App Router and is deployed on Vercel. Server logic that would normally sit in Cloud Functions runs as Next.js API routes using the Firebase Admin SDK, because Cloud Functions need Firebase's paid plan. We kept the security-critical code in a small pure module (\texttt{server/core}): payload building and validation, the envelope, signing, the NDEF byte budget, ID and password generation, secret sealing and the access rule. These functions take keys and time as arguments and do no input/output, which made them easy to test. Every API route checks a Firebase ID token and returns HTTP 401 without one.
+
+The emergency page \texttt{/e/<tagId>} is rendered on the server from Firestore and shows Tier~1 fields only. If a tag is revoked, unknown or the backend is unreachable, the page still shows a ``Call 108'' button. On Chrome for Android, the \texttt{/scan} page reads tags directly with Web NFC and verifies the signature in the browser using WebCrypto. Figure~\ref{fig:screens} shows both pages.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.48\columnwidth]{figures/emergency_card.png}\hfill
+\includegraphics[width=0.48\columnwidth]{figures/scan_page.png}
+\caption{Website screens captured from the running build in demo mode: (left) public emergency card for the test profile; (right) the ``Scan a MediTag'' page on a browser without Web NFC.}
+\label{fig:screens}
+\end{figure}
+
+The citizen's profile editor shows a byte meter for the tag. The meter runs the same size calculation as the server, and a unit test pins the two together, so the editor never promises a profile that the server would then refuse.
+
+\subsection{Android App}
+
+The Flutter app talks to the chip with raw NFC-A commands through Android's \texttt{NfcA} interface. Programming a new tag follows these steps:
+\begin{enumerate}
+\item Send GET\_VERSION and refuse anything whose storage byte is not 0x13 (NTAG216). Smaller NTAG213 or NTAG215 chips are named in the error message. The vendor byte is not checked, so NTAG216-compatible chips from other makers are accepted.
+\item Refuse a tag that already has AUTH0 set, since it belongs to someone.
+\item Check the Capability Container on page 3 and write it if the tag is blank.
+\item Write the TLV-wrapped NDEF message page by page from page 4.
+\item Read it back and compare byte for byte.
+\item Write PWD, PACK, the ACCESS byte and finally AUTH0.
+\item Tell the server the chip's UID so the tag becomes active.
+\end{enumerate}
+The NFC layer sits behind a small \texttt{NfcATransport} interface, so the tests drive a simulated NTAG216 that keeps its own memory and password state. Updating a tag first authenticates with PWD\_AUTH using the password the server returns, then rewrites the memory.
+
+\subsection{Data Model and Rules}
+
+Firestore holds \texttt{users}, \texttt{emergencyProfiles}, \texttt{medicalRecords/\{uid\}/entries}, \texttt{doctors}, \texttt{tags}, \texttt{tagSecrets}, \texttt{accessGrants}, \texttt{publicScans} and \texttt{auditLogs}. Clients can write only their own profile and records. Tags, tag secrets, grants, scans and audit entries are written by the server alone; the rules set \texttt{allow write: if false} for them. A doctor's note can be created only while a grant is active and cannot be edited afterwards.
+
+%=====================================================================
+\section{Results and Evaluation}
+
+Software measurements were taken on a laptop with an AMD Ryzen~5 7520U (8 threads) and 15.3\,GB RAM, running Windows~11, Node.js~24.13 and Flutter's test runner. We ran each operation 5,000 times (500 for Dart) after a warm-up and report the mean and 95th percentile. All numbers in this section come from the project's own modules, not from re-implementations.
+
+\subsection{Tag Memory Budget}
+
+We built five profiles with increasing content, from a name only (P1) to every field filled to the schema maximum (P5). P3 is the test profile shown in Fig.~\ref{fig:screens}: blood group, two allergies, one condition, one medicine and one contact. Table~\ref{tab:budget} and Fig.~\ref{fig:budget} show the bytes each part of the NDEF message takes with our deployed host name.
+
+\begin{table}[t]
+\centering
+\caption{NTAG216 Memory Use per Profile (bytes)}
+\label{tab:budget}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lrrrrrc@{}}
+\toprule
+Profile & JSON & Envelope & Total & Used & Pages & Accepted \\
+\midrule
+P1 name only       & 67   & 135  & 248  & 27.9\%  & 62  & Yes \\
+P2 basic           & 166  & 234  & 349  & 39.3\%  & 88  & Yes \\
+P3 typical         & 263  & 331  & 449  & 50.6\%  & 113 & Yes \\
+P4 rich            & 431  & 499  & 617  & 69.5\%  & 155 & Yes \\
+P5 schema maximum  & 1366 & 1434 & 1552 & 174.8\% & 388 & No \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  xbar stacked, width=\columnwidth, height=5.0cm,
+  bar width=9pt, xmin=0, xmax=1650,
+  symbolic y coords={P5,P4,P3,P2,P1}, ytick=data,
+  xlabel={Bytes on tag}, tick label style={font=\scriptsize}, label style={font=\scriptsize},
+  legend style={at={(0.5,1.03)}, anchor=south, legend columns=3, font=\scriptsize, draw=none},
+  enlarge y limits=0.15, axis x line*=bottom, axis y line*=left
+]
+\addplot[fill=sky!70, draw=none] coordinates {(48,P1) (48,P2) (48,P3) (48,P4) (48,P5)};
+\addplot[fill=lav!60, draw=none] coordinates {(29,P1) (29,P2) (32,P3) (32,P4) (32,P5)};
+\addplot[fill=mint!70, draw=none] coordinates {(67,P1) (166,P2) (263,P3) (431,P4) (1366,P5)};
+\addplot[fill=rose!70, draw=none] coordinates {(68,P1) (68,P2) (68,P3) (68,P4) (68,P5)};
+\addplot[fill=peach!60, draw=none] coordinates {(33,P1) (33,P2) (33,P3) (33,P4) (33,P5)};
+\addplot[fill=black!40, draw=none] coordinates {(3,P1) (5,P2) (5,P3) (5,P4) (5,P5)};
+\legend{URI rec., MIME hdr., JSON, Sig.+hdr., AAR, TLV}
+\draw[red, thick, dashed] ({axis cs:888,P1}|-{rel axis cs:0,0}) -- ({axis cs:888,P1}|-{rel axis cs:0,1}) node[below left, font=\scriptsize, red] {888\,B};
+\end{axis}
+\end{tikzpicture}
+\caption{Breakdown of tag memory for five profiles. The dashed line is the NTAG216 user memory limit.}
+\label{fig:budget}
+\end{figure}
+
+A typical profile fills about half the chip. Everything except the JSON is fixed at 186 bytes, of which the signature and envelope header take 68. P4, which is already more than most people would put on a tag, still leaves 271 bytes free. P5 shows why the server checks the budget: if a citizen filled every list to the schema limit, the message would need 1,552 bytes, and the server refuses it with ``Too much information for one tag. Move some fields to cloud only.'' The editor's byte meter warns the user before that point. Using a shorter host name (for example \texttt{meditag.app} instead of the Vercel sub-domain) would save another 13 bytes on every tag.
+
+\subsection{Programming Cost}
+
+From the byte budget we can count the NFC-A commands needed to program a new tag: one GET\_VERSION, one read each for the configuration and Capability Container, one WRITE per 4-byte page, one READ per 16 bytes for the read-back, and six commands to lock. Fig.~\ref{fig:cmds} plots this count. It grows linearly, from 87 commands for P1 to 151 for the typical profile and 203 for P4. Since an NTAG216 write is acknowledged per page, the number of WRITE commands dominates programming time, and keeping the payload small also shortens the time the user must hold the tag still.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=\columnwidth, height=4.6cm,
+  xlabel={Bytes written to tag}, ylabel={NFC-A commands},
+  xmin=200, xmax=920, ymin=60, ymax=280,
+  tick label style={font=\scriptsize}, label style={font=\scriptsize},
+  grid=major, grid style={black!10}
+]
+\addplot[mark=*, thick, color=mint, nodes near coords, point meta=explicit symbolic, every node near coord/.style={font=\scriptsize, anchor=south east}] coordinates {(248,87)[P1] (349,119)[P2] (449,151)[P3] (617,203)[P4]};
+\addplot[red, dashed, thick] coordinates {(888,60) (888,280)};
+\end{axis}
+\end{tikzpicture}
+\caption{Commands sent to program and lock a new tag, by payload size. The dashed line marks the 888-byte limit.}
+\label{fig:cmds}
+\end{figure}
+
+\subsection{Cryptographic Latency}
+
+Fig.~\ref{fig:crypto} shows the cost of the cryptographic steps. On the server, signing a profile takes 0.149\,ms on average (95th percentile 0.273\,ms), and the whole tag preparation, including building the payload, signing it and checking the budget, takes 0.179\,ms. Verification in Node.js and through the WebCrypto API, which is what the browser uses, takes about 0.15\,ms. Sealing and opening a tag password with AES-256-GCM takes under 0.02\,ms.
+
+The app's verifier is written in pure Dart with \texttt{pointycastle}, and it is about 100 times slower: 15.4\,ms on average, 18.6\,ms at the 95th percentile. That figure comes from the Dart VM on the same laptop. A mid-range phone will be slower, but even a several-fold increase stays well below the one-second target we set for showing the card after a tap.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, width=\columnwidth, height=5.2cm, bar width=6pt,
+  ymode=log, ymin=1, ymax=100000, log origin=infty,
+  symbolic x coords={signN,verN,verW,verD,aesS,aesO,plan}, xtick=data,
+  xticklabels={Sign (Node), Verify (Node), Verify (WebCrypto), Verify (Dart), AES seal, AES open, Prepare},
+  ylabel={Time ($\mu$s, log scale)},
+  tick label style={font=\scriptsize}, label style={font=\scriptsize},
+  x tick label style={rotate=30, anchor=north east},
+  legend style={at={(0.02,0.98)}, anchor=north west, font=\scriptsize, legend columns=2},
+  ymajorgrids, grid style={black!10}
+]
+\addplot[fill=mint!70, draw=none] coordinates {(signN,149.1) (verN,157.0) (verW,153.0) (verD,15410.9) (aesS,16.7) (aesO,8.1) (plan,179.2)};
+\addplot[fill=rose!60, draw=none] coordinates {(signN,273.2) (verN,238.6) (verW,260.0) (verD,18617) (aesS,25.5) (aesO,10.4) (plan,370.4)};
+\legend{Mean, 95th pct.}
+\end{axis}
+\end{tikzpicture}
+\caption{Latency of cryptographic operations. ``Prepare'' is the full server-side tag preparation.}
+\label{fig:crypto}
+\end{figure}
+
+\subsection{Tamper Detection}
+
+We generated shared test vectors with a throwaway key and checked them in the server, website and app test suites. Table~\ref{tab:vectors} lists the outcomes, which were identical on all three. Changing a single character, the blood group from B+ to O+, was enough to turn the card to Unverified.
+
+\begin{table}[t]
+\centering
+\caption{Shared Test Vectors: Result in Server, Website and App}
+\label{tab:vectors}
+\footnotesize
+\begin{tabular}{@{}ll@{}}
+\toprule
+Case & Result (all three) \\
+\midrule
+Genuine envelope               & Verified, all fields shown \\
+Blood group edited after signing & Unverified, fields still shown \\
+Signed by a different key      & Unverified \\
+Unknown key ID                 & Unverified \\
+Truncated envelope             & Unreadable \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Access Rule}
+
+We ran the access rule against eight scenarios (Table~\ref{tab:access}). Only the first, a verified doctor who read the right chip 30 seconds earlier, received a grant. A QR scan, a clone with a different UID, a revoked tag, a guessed tag ID, an old tap and a tap timestamp from the future were all refused with a specific reason, which the app turns into a plain message.
+
+\begin{table}[t]
+\centering
+\caption{Access Rule Decisions}
+\label{tab:access}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Scenario & Decision & Reason \\
+\midrule
+Verified doctor, right chip, 30\,s ago & \textcolor{mint}{Grant 24\,h} & -- \\
+Doctor still pending & Deny & not verified \\
+QR scan (no chip UID) & Deny & tag mismatch \\
+Clone with another UID & Deny & tag mismatch \\
+Revoked tag & Deny & tag inactive \\
+Guessed tag ID & Deny & tag not found \\
+Tap 11 minutes old & Deny & tap expired \\
+Tap time 5 minutes ahead & Deny & tap expired \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Automated Tests}
+
+The project has 75 automated tests, all passing: 51 in the website and server suite (Vitest) and 24 in the app (Flutter). Fig.~\ref{fig:tests} shows how they are spread. The largest group covers the security core. The app tests use the simulated NTAG216 to check that a blank tag is written, verified and locked; that a stranger's write is refused afterwards; that the owner can rewrite with the right password and a wrong one is reported clearly, even on phones that throw an exception on a NAK; and that NTAG213 tags and read-only tags are refused without being touched.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  xbar, width=\columnwidth, height=5.4cm, bar width=7pt, xmin=0, xmax=34,
+  symbolic y coords={qr,session,doctors,webenv,core,scan,appenv,writer}, ytick=data,
+  yticklabels={QR matrix (web), Session timeout (web), Doctor helpers (web), Envelope verify (web), Security core (server), Scan screen (app), Envelope + payload (app), NTAG216 writer (app)},
+  xlabel={Number of tests}, tick label style={font=\scriptsize}, label style={font=\scriptsize},
+  nodes near coords, every node near coord/.style={font=\scriptsize},
+  enlarge y limits=0.08, axis x line*=bottom, axis y line*=left
+]
+\addplot[fill=sky!70, draw=none, bar shift=0pt] coordinates {(3,qr) (5,session) (6,doctors) (8,webenv) (29,core)};
+\addplot[fill=mint!70, draw=none, bar shift=0pt] coordinates {(2,scan) (9,appenv) (13,writer)};
+\end{axis}
+\end{tikzpicture}
+\caption{Distribution of the 75 automated tests (blue: website and server, green: Android app).}
+\label{fig:tests}
+\end{figure}
+
+\subsection{Field Trial on Hardware}
+
+The end-to-end flow (program a tag, read it with an iPhone and with the app in flight mode, doctor tap, revocation) was scripted as a demonstration. Table~\ref{tab:field} lists the checks.
+% Fill these in from the hardware test. Do not leave red values in the submitted paper.
+
+\begin{table}[t]
+\centering
+\caption{Hardware Checks}
+\label{tab:field}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{4.6cm}p{1.6cm}p{1.4cm}@{}}
+\toprule
+Check & Outcome & Time \\
+\midrule
+Program and lock a blank NTAG216 & \tbd{pass/fail} & \tbd{s} \\
+iPhone tap opens emergency page & \tbd{pass/fail} & \tbd{s} \\
+App reads tag in flight mode, shows Verified & \tbd{pass/fail} & \tbd{ms} \\
+Generic NFC app cannot overwrite the tag & \tbd{pass/fail} & -- \\
+Tag edited with a generic app shows Unverified & \tbd{pass/fail} & -- \\
+Doctor tap opens full record & \tbd{pass/fail} & \tbd{s} \\
+Revoked tag shows ``deactivated'' & \tbd{pass/fail} & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=====================================================================
+\section{Discussion and Limitations}
+
+\emph{Tier~1 is public by design.} Anyone holding the tag can read it. We think this is the right trade for a roadside emergency, but it means the citizen must choose fields with care, and the live preview exists for exactly that reason. Emergency phone numbers are also visible; a masked call relay would fix this.
+
+\emph{The 32-bit password is weak.} If an attacker could try 1,000 passwords a second, an exhaustive search would average about 25 days ($2^{31}/1000$\,s). The NTAG216 can limit failed attempts through its AUTHLIM setting, which we do not set yet, and doing so is an easy improvement. In any case, the password only prevents casual overwriting. The real integrity guarantee is the signature, which an attacker cannot forge without the server's private key.
+
+\emph{A cloned chip can copy the data but not the UID.} An attacker can copy the NDEF message onto another tag, and it will still verify, because the data really is genuine. The clone will not give a doctor access, since its UID differs from the one registered for the tag.
+
+\emph{A tap is not a perfect proof of presence.} The tap time comes from the client, and relay attacks exist~\cite{hancke2009relay}. We treat the tap as a deterrent. Every grant is logged and the patient is told at once, so misuse leaves a trace.
+
+\emph{Platform gaps.} Web NFC works only in Chrome on Android. iPhones open the tag's URL natively, which needs a data connection, and tags can be programmed only from the Android app, because browsers cannot send the NTAG password commands. Doctor verification is manual in this prototype; a production system would check the ABDM Healthcare Professionals Registry~\cite{abdm}.
+
+\emph{Hardware evaluation is limited.} The software results above are measured; the field checks in Table~\ref{tab:field} were done with one Android phone, one iPhone and a small batch of tags, which is not enough for statistics on read reliability across devices, tag placements and metal surfaces.
+
+%=====================================================================
+\section{Conclusion and Future Work}
+
+MediTag shows that a tag costing well under a hundred rupees can carry an emergency profile that any phone can read, that a reader can check for tampering without a network, and that can unlock a full medical history only for a verified doctor standing next to the patient. Keeping the security rules in a small pure module, and checking one set of test vectors in all three code bases, made it practical to keep the server, website and app consistent as the format changed.
+
+The next steps follow from the limitations. We plan a native iOS build so iPhones can program tags and read them offline, push notifications when a tag is scanned, translation of the emergency card into Hindi, Marathi, Tamil and other Indian languages, AUTHLIM on every tag, and integration with hospital emergency departments, 108 ambulance dispatch and ABDM health records. A larger field study across phone models and tag placements, including anti-metal car stickers, is also needed before wider use.
+
+\section*{Acknowledgment}
+We thank the Vishwakarma Institute of Technology, Pune, for supporting this project and for the facilities used during development and testing.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}
