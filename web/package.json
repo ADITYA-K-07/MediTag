@@ -14,7 +14,8 @@
     "test": "vitest run",
     "keys": "node scripts/generate-keys.mjs",
     "vectors": "tsx scripts/make-test-vectors.ts",
-    "make-admin": "node --env-file=.env.local scripts/make-admin.mjs"
+    "make-admin": "node --env-file=.env.local scripts/make-admin.mjs",
+    "load-test": "node --env-file=.env.local scripts/load-test.mjs"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.10.0",
